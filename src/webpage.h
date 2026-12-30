@@ -35,6 +35,10 @@ button.alt{background:#38424e;color:#e8eef5}
 #msg{font-size:12px;color:#39ff6a;white-space:pre-wrap;margin-top:4px}
 progress{width:100%;height:8px}
 .banner{background:#3a2a00;border:1px solid #ffb300;color:#ffd75e;padding:8px;border-radius:6px;margin-bottom:10px;display:none;font-size:13px}
+input[type=color]{padding:0;width:32px;height:26px;border:1px solid #38424e;border-radius:4px;background:#0b0e12}
+input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+input[type=color]::-webkit-color-swatch{border:0;border-radius:3px}
+input[type=color]::-moz-color-swatch{border:0;border-radius:3px}
 .tablewrap{overflow-x:auto}
 .styletable{width:100%;border-collapse:collapse;font-size:13px;margin:4px 0 8px}
 .styletable th{text-align:left;font-weight:600;color:#93a2b3;font-size:11px;text-transform:uppercase;letter-spacing:.04em;padding:4px 6px;border-bottom:1px solid #2a323c;white-space:nowrap}

@@ -138,7 +138,7 @@ cd firmwares/geekmagic/ultra
 Manual build: `~/.platformio/penv/bin/pio run` (output
 `.pio/build/smalltv-ultra/firmware.bin`).
 
-Each build embeds a local-time version `YYYY-MM-DD HH:MM`; the image filename uses that timestamp with `:` replaced by `_`. The combined image is ~506 KB (517 712 bytes); the flash split is the stock 4 MB / 3 MB LittleFS layout
+Each build embeds a local-time version `YYYY-MM-DD HH:MM`; the image filename uses that timestamp with `:` replaced by `_`. The combined image is ~506 KB (518 016 bytes); the flash split is the stock 4 MB / 3 MB LittleFS layout
 (`eagle.flash.4m3m.ld`), and the eboot bootloader is byte-identical to the stock one.
 
 ### Assets
@@ -177,13 +177,13 @@ Re-run with `python3 scripts/gen_assets.py` (needs Pillow) after changing sizes 
    `http://` prefix or port is accepted). The equivalent raw request is:
 
    ```sh
-   curl -F "firmware=@\"dist/smalltv-ultra-alt-2026-12-30 23_36.bin\"" "http://<device-ip>/update"
+   curl -F "firmware=@\"dist/smalltv-ultra-alt-2026-12-31 00_06.bin\"" "http://<device-ip>/update"
    ```
 
    The stock `Updater` stages the image after the current sketch and eboot copies it to
    `0x0` on reset. The available staging space is `1 MB − current sketch size`; for
    Ultra-V9.0.50 that is 544 768 bytes and for Ultra-V9.0.55 532 480 bytes; this image
-   is 517 712 bytes. If your stock version refuses it with `Not Enough Space`, use the
+   is 518 016 bytes. If your stock version refuses it with `Not Enough Space`, use the
    bridge path below.
 3. **Bridge path (alternative, tested by the community):** upload the frozen jailbreak
    bridge from [u1pns/smalltv-ultra](https://github.com/u1pns/smalltv-ultra)

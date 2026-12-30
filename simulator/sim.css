@@ -29,7 +29,10 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
 input[type=checkbox]{-webkit-appearance:none;appearance:none;width:16px;height:16px;padding:0;margin:0 4px 0 0;border:1px solid #38424e;border-radius:3px;background:#0b0e12;display:inline-block;vertical-align:middle;position:relative;cursor:pointer}
 input[type=checkbox]:checked{background:#19c2e0;border-color:#19c2e0}
 input[type=checkbox]:checked::after{content:"";position:absolute;left:4px;top:1px;width:5px;height:9px;border:solid #001219;border-width:0 2px 2px 0;transform:rotate(45deg)}
-input[type=color]{padding:0;width:32px;height:26px}
+input[type=color]{padding:0;width:32px;height:26px;border:1px solid #38424e;border-radius:4px;background:#0b0e12}
+input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+input[type=color]::-webkit-color-swatch{border:0;border-radius:3px}
+input[type=color]::-moz-color-swatch{border:0;border-radius:3px}
 button{background:#19c2e0;color:#001219;border:0;border-radius:4px;padding:6px 11px;font-weight:600;cursor:pointer;margin:3px 4px 3px 0}
 button.alt{background:#38424e;color:#e8eef5}
 .row{margin:5px 0;font-size:13px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
