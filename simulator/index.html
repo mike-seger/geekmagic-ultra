@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SmallTV Ultra · HTML Simulator</title>
+<link rel="stylesheet" href="sim.css">
+</head>
+<body>
+<div class="app">
+  <div class="left">
+    <h1>SmallTV Ultra <span>simulator</span></h1>
+    <div id="banner" class="banner" hidden></div>
+    <div class="device">
+      <div class="screen-frame"><canvas id="screen" width="240" height="240"></canvas></div>
+      <div class="device-bar">
+        <span id="statusLine">booting…</span>
+        <button id="powerBtn" class="alt" title="Power-cycle the simulated device">Power cycle</button>
+      </div>
+    </div>
+    <div class="hint">
+      240×240 canvas rendered from the stock VLW fonts and firmware icon RLE data.
+      The clock runs live; weather can be fetched from Open-Meteo or kept as the built-in sample.
+    </div>
+  </div>
+
+  <div class="right">
+    <nav class="tabs" role="tablist">
+      <button class="tabbtn active" data-tab="network" onclick="showTab('network')">Network</button>
+      <button class="tabbtn" data-tab="weather" onclick="showTab('weather')">Weather</button>
+      <button class="tabbtn" data-tab="time" onclick="showTab('time')">Time</button>
+      <button class="tabbtn" data-tab="style" onclick="showTab('style')">Style</button>
+      <button class="tabbtn" data-tab="firmware" onclick="showTab('firmware')">Firmware</button>
+    </nav>
+
+    <div id="tab-network" class="tabpanel active">
+      <section><h2>Network / Wi-Fi</h2>
+        <div class="row">Current: <b id="netState">—</b></div>
+        <div class="row">SSID <input id="ssid" size="20"> <button class="alt" onclick="scanWifi()">Scan</button></div>
+        <div id="aps"></div>
+        <div class="row">Password <input id="pass" type="password" size="20"></div>
+        <div class="row"><button onclick="saveWifi()">Save Wi-Fi &amp; restart</button>
+          <button class="alt" onclick="enterApMode()">Restart in AP setup mode</button></div>
+        <div class="note">An empty SSID or a network name containing “fail” simulates the AP fallback.</div>
+      </section>
+    </div>
+
+    <div id="tab-weather" class="tabpanel">
+      <section><h2>Weather</h2>
+        <div class="row">City: <b id="cityLabel">—</b> &nbsp; source: <span id="weatherSource">—</span></div>
+        <div class="row"><input id="q" placeholder="Search city, e.g. Zürich" size="22"> <button onclick="searchCity()">Search</button></div>
+        <div id="results"></div>
+        <div class="row">Lat <input id="lat" type="number" step="0.0001"> Lon <input id="lon" type="number" step="0.0001"></div>
+        <div class="row">Units <select id="unit"><option value="0">°C</option><option value="1">°F</option></select>
+          Refresh <input id="refresh" type="number" min="5" max="240"> min</div>
+        <div class="row"><button onclick="fetchWeather()">Fetch live weather</button>
+          <button class="alt" onclick="useSampleWeather()">Use sample</button></div>
+        <div id="weatherMsg" class="note"></div>
+      </section>
+    </div>
+
+    <div id="tab-time" class="tabpanel">
+      <section><h2>Time &amp; display</h2>
+        <div class="row">Simulated local time: <b id="simTime">—</b></div>
+        <div class="row">Brightness <input id="brt" type="range" min="0" max="100" oninput="onTimeInput()"> <span id="bv"></span></div>
+        <div class="row"><label><input id="nen" type="checkbox" onchange="onTimeInput()"> Night dimming</label>
+          from <select id="nstart"></select> to <select id="nend"></select>
+          brightness <input id="nb2" type="number" min="0" max="100"></div>
+        <div class="row"><label><input id="tzm" type="checkbox" onchange="onTimeInput()"> Manual UTC offset</label>
+          <input id="tzo" type="number" step="0.25"> h</div>
+        <div class="note">The display dims like the device backlight at night. Manual UTC offset overrides the weather API timezone offset. The NOW cell shows today's high/low with the current temperature in its top-right corner.</div>
+      </section>
+    </div>
+
+    <div id="tab-style" class="tabpanel">
+      <section><h2>Style</h2>
+        <div id="styleRows"></div>
+        <div class="row"><button class="alt" onclick="resetStyle()">Reset defaults</button>
+          <button class="alt" onclick="copyStyleJson()">Copy Style JSON</button>
+          <button class="alt" onclick="downloadStyle()">Download Style JSON</button>
+          <span id="styleMsg" class="note"></span></div>
+        <div class="row"><input id="st_file" type="file" accept=".json,application/json">
+          <button class="alt" onclick="loadStyleFile()">Upload Style JSON</button></div>
+        <div class="row">Device <input id="devHost" placeholder="192.168.10.13" size="16">
+          <button class="alt" onclick="uploadStyleToDevice()">Upload style to device</button></div>
+        <div class="note">Fonts are the stock LittleFS VLW files. Weight is normal or synthetic bold; sizes are cap heights in pixels. Styles persist in localStorage and use the same JSON schema as the firmware <code>/api/style</code> and <code>/api/style/upload</code> endpoints.</div>
+      </section>
+    </div>
+
+    <div id="tab-firmware" class="tabpanel">
+      <section><h2>Firmware update (simulated)</h2>
+        <div class="row"><input id="fw" type="file" accept=".bin"></div>
+        <div class="row"><button onclick="simulateUpload()">Upload firmware</button></div>
+        <progress id="prg" max="100" value="0"></progress>
+        <div id="fwMsg" class="note"></div>
+        <div class="note">Checks the combined eboot+app headers at 0x0 and 0x1000 and the 532,480-byte stock V9.0.55 staging limit, then simulates a reboot.</div>
+      </section>
+      <section><h2>Device</h2>
+        <div class="row"><button class="alt" onclick="rebootDevice()">Reboot</button>
+          <button class="alt" onclick="enterApMode()">AP setup mode</button></div>
+        <div class="note">Three power cycles within 60 seconds enter recovery mode (AP/web only, display skipped).</div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script src="version.js"></script>
+<script src="assets.js"></script>
+<script src="sim.js"></script>
+</body>
+</html>

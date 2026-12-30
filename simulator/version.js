@@ -1,0 +1,1 @@
+const SIM_FW_VERSION = "2026-12-30 23:36";

@@ -1,0 +1,37 @@
+{
+  "fetched_at": "2026-12-30T18:54:06+01:00",
+  "host": "geek-magic-2",
+  "after_install": "FW-Smalltv-Ultra-V9.0.55.bin",
+  "endpoints": {
+    "v.json": {
+      "m": "SmallTV-Ultra",
+      "v": "Ultra-V9.0.55"
+    },
+    "app.json": {
+      "theme": 1
+    },
+    "city.json": {
+      "ct": "",
+      "t": "0",
+      "mt": "0",
+      "cd": "Z\u00fcrich",
+      "loc": ""
+    },
+    "lon.json": {
+      "lon": 8.55,
+      "lat": 47.366699
+    },
+    "space.json": {
+      "total": 3121152,
+      "free": 1244684
+    },
+    "album.json": {
+      "autoplay": 1,
+      "i_i": 5
+    },
+    "config.json": {
+      "a": "planetfuse",
+      "password_set": true
+    }
+  }
+}

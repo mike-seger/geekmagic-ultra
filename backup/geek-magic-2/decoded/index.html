@@ -1,0 +1,172 @@
+<!Doctype html>
+<html>
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=0.8, minimal-ui">
+		<meta name="author" content="GEEKMAGIC">
+		<meta name="theme-color" content="#36393E" />
+		<link rel="stylesheet" href="css/style.css">
+		<script src="js/jquery.min.js"></script>
+	</head>
+	<body onload = "getData('config.json');getData('city.json');getNav();">
+		<nav id="nav" style="width: 80%;margin: 0 auto;font-size: 25px;text-align: center;">
+		</nav>		
+		<div class="container">
+			<div id = "city">
+			<div class="row">
+				<div class="col-12">
+					<div id="popup" class="popup"></div>
+					<h1>1.Set your city first</h1>
+				</div>
+			</div>
+			<div class="row">				
+				<div class="col-12">
+				<h3>Method 1:Set City Name,Country/Region Name</h3><p>
+					Input your city location: <input type="text" name="city1" id="city1" placeholder="Seoul">
+					<p>Location example, Seoul, the capital city of Korea, please input: Seoul</br>
+				</div><p>				
+			</div>
+			
+			<div class="row">
+				<div class="col-6">
+					<button class="button-primary left" onclick="set_weather()">SAVE</button>
+				</div>
+			</div>
+			</div>
+			<div id ="wifi" style="visibility:hidden">			
+			<div class="row">
+				<div class="col-12">					
+					<div id="error" class="hide"></div>					
+					<h1 class="header">2. Set internet connect</h1>	
+					<div style="display: flex; gap: 10px; align-items: center;">
+						<select id="wifi-select" style="flex: 0.5;">
+						<option value="">Scanning...</option>
+						</select>
+						<button class="button-primary" id="rescan-wifi" style="flex-shrink: 0;">RESCAN</button>
+					</div>
+				
+					<p class="red bold">Please select WiFi with strong signal, 2.4G only, 5G is not supported.</p>
+					</div>
+				</div>
+
+				<div class="row">
+					<div class="col-12">
+					<label for="scan_ssid">WiFi Name:</label>
+					<input type="text" style="width:240px" id="scan_ssid" placeholder="Select or Input Your WiFi Name" />
+					</div>
+					<div class="col-12">
+					<label for="scan_pwd">WiFi Password:</label>
+					<input type="password" style="width:240px" id="scan_pwd" placeholder="Input password" />
+					</div>
+					<div class="col-12">
+					<button class="button-primary left" id="save-wifi">save</button>
+					</div>
+					<div class="col-12">
+					<p><br><span style="color: orange;">Warm reminder: After successfully connecting to the Internet, the "GIFTV" hotspot will be turned off, and the new IP address will be displayed on the screen when it is turned on. Please connect your phone to the same WIFI, then open a web browser and enter the new IP address to change settings.</span>
+					</div>
+				</div>
+
+			<div class="row">
+				<div class="col-12">
+					<script src="js/settings.js"></script>
+				</div>
+			</div>
+		</div>
+		<script>
+			$(document).ready(function () {
+				// Initial load of WiFi list
+				loadWifiList();
+
+				// Toggle SSID into input field
+				$('#wifi-select').on('change', function () {
+					$('#scan_ssid').val($(this).val());
+					$('#scan_pwd').val('');
+					
+					// ⚡️ Add border flash animation
+					const $pwd = $('#scan_pwd');
+					$pwd.addClass('flash-border');
+
+					setTimeout(() => {
+						$pwd.removeClass('flash-border');
+					}, 700); // Slightly longer for full animation playback
+				});
+
+				// Save button
+				$('#save-wifi').on('click', function () {
+					set_wifi();
+				});
+
+				// Rescan button
+				$('#rescan-wifi').on('click', function () {
+					loadWifiList();
+				});
+			});
+
+			function set_weather(){
+				var x=getE("city1");
+				if(x.value == ""){
+					alert("city location can't be empty.");
+				}else{
+					var xt = x.value.trim();
+					if(!isNaN(xt.charAt(0)))
+						url = "/set?cd1="+xt.replace(/ /g,"")+"&cd2=1000";
+					else
+						url = "/set?cd1="+xt+"&cd2=1000";
+					getResponse(url, function(responseText) {
+						var err = getE("error");
+						if (responseText == "OK") {
+							showPopup("Saved Successfully!", 1000, "#00FF00");
+							var ele = getE('wifi');
+							ele.style.visibility = 'visible';
+						}else{
+							showPopup("Save faild!",3000, "#02a601");
+						} 
+					});
+				}	
+			}
+			function loadWifiList() {
+				var $select = $('#wifi-select');
+
+				// Show loading
+				$select.prop('disabled', true).html('<option>Scanning...</option>');
+
+				$.getJSON('wifi.json?q=1', function (res) {
+					$select.prop('disabled', false).empty();
+					$select.append('<option value="" class="wifi-hint">👉✨✨ Click Here to Select WiFi ✨✨👈</option>');
+
+					if (res.aps && res.aps.length > 0) {
+						res.aps.sort((a, b) => b.r - a.r); // Descending order: strongest signal first
+
+						res.aps.forEach(function (ap) {
+							var name = $('<div/>').text(ap.ss).html();
+							let emoji = '📶', signalText = '';
+							if (ap.r >= 70) { emoji = '📶🟢'; signalText = 'Strong'; } // Adjusted condition from network.html to use typical RSSI values
+							else if (ap.r >= 40) { emoji = '📶🟠'; signalText = 'Medium'; }
+							else { emoji = '📶🔴'; signalText = 'Weak'; }
+
+							var option = $('<option>')
+							.val(ap.ss)
+							.text(`${emoji} ${signalText}: ${name} (${ap.r}%)`); // Changed to dBm to be more precise for RSSI
+							$select.append(option);
+						});
+
+						$select.val(''); // Keep default prompt item
+					} else {
+						$select.append('<option value="">No WiFi Available</option>');
+					}
+				}).fail(function () {
+					$select.prop('disabled', false).html('<option value="">Load failed</option>');
+				});
+			}
+			function set_wifi(){
+				var ssid = $('#scan_ssid').val();
+				var pwd = $('#scan_pwd').val();
+				
+				var url = "/wifisave?s="+encodeURIComponent(ssid)+"&p="+encodeURIComponent(pwd);
+				getResponse(url, function(responseText) {
+						showPopup("WiFi info saved, the device will try reboot to connect.", 3000, "#02a601");
+				});
+			}
+		</script>
+	</body>
+</html>

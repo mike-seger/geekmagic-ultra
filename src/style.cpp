@@ -1,0 +1,131 @@
+#include "style.h"
+
+#include <ArduinoJson.h>
+#include <LittleFS.h>
+
+#include "assets/default_style.h"
+#include "config.h"
+#include "vlw.h"
+
+AltStyle g_style;
+
+static const uint8_t MIN_SIZE[EL_COUNT] = {20, 10, 8, 8, 8, 8, 8};
+static const uint8_t MAX_SIZE[EL_COUNT] = {58, 28, 15, 15, 16, 16, 16};
+static const uint8_t MIN_CUR_ICON = 20, MAX_CUR_ICON = 48;
+static const uint8_t MIN_FC_ICON = 24, MAX_FC_ICON = 72;
+
+static const ElementStyle DEFAULTS[EL_COUNT] = {
+    {STOCK_DX60, 58, 0, 0xFFFF},      // clock (hour)
+    {STOCK_DX60, 24, 0, 0x8EDF},      // seconds
+    {STOCK_DX60, 13, 0, 0x3FED},      // date numbers
+    {STOCK_ALIBABA20, 13, 0, 0x3FED}, // weekday / day names
+    {STOCK_DX60, 13, 0, 0xF527},      // high temperature
+    {STOCK_DX60, 13, 0, 0x8EDF},      // low temperature
+    {STOCK_DX60, 13, 0, 0xFFFF},      // current temperature
+};
+
+static void load_el(JsonVariantConst v, ElementStyle& e) {
+  if (!v.is<JsonObjectConst>()) return;
+  e.font = (uint8_t)(v["f"] | (int)e.font);
+  e.size = (uint8_t)(v["s"] | (int)e.size);
+  e.weight = (uint8_t)(v["w"] | (int)e.weight);
+  e.color = (uint16_t)(v["c"] | (int)e.color);
+}
+
+static void load_style(JsonVariantConst doc) {
+  load_el(doc["clock"], g_style.el[EL_CLOCK]);
+  load_el(doc["seconds"], g_style.el[EL_SECONDS]);
+  load_el(doc["date"], g_style.el[EL_DATE]);
+  load_el(doc["day"], g_style.el[EL_DAY]);
+  load_el(doc["high"], g_style.el[EL_HIGH]);
+  load_el(doc["low"], g_style.el[EL_LOW]);
+  load_el(doc["curtemp"], g_style.el[EL_CUR_TEMP]);
+  g_style.clock_accent = (uint16_t)(doc["accent"] | (int)g_style.clock_accent);
+  g_style.border = (uint16_t)(doc["border"] | (int)g_style.border);
+  g_style.bg = (uint16_t)(doc["bg"] | (int)g_style.bg);
+  g_style.cur_icon_size = (uint8_t)(doc["cur_icon"] | (int)g_style.cur_icon_size);
+  g_style.fc_icon_size = (uint8_t)(doc["fc_icon"] | (int)g_style.fc_icon_size);
+}
+
+void style_set_defaults() {
+  for (uint8_t i = 0; i < EL_COUNT; i++) g_style.el[i] = DEFAULTS[i];
+  g_style.clock_accent = 0xF527;
+  g_style.border = 0x130E;
+  g_style.bg = 0x0000;
+  g_style.cur_icon_size = 42;
+  g_style.fc_icon_size = 64;
+
+  JsonDocument doc;
+  if (!deserializeJson(doc, STYLE_DEFAULT_JSON)) {
+    load_style(doc);
+    style_validate();
+  }
+}
+
+void style_get_defaults(AltStyle& out) {
+  AltStyle saved = g_style;
+  style_set_defaults();
+  out = g_style;
+  g_style = saved;
+}
+
+void style_validate() {
+  for (uint8_t i = 0; i < EL_COUNT; i++) {
+    ElementStyle& e = g_style.el[i];
+    if (e.font >= vlw_font_count()) e.font = 0;
+    if (e.size < MIN_SIZE[i]) e.size = MIN_SIZE[i];
+    if (e.size > MAX_SIZE[i]) e.size = MAX_SIZE[i];
+    e.weight = e.weight ? 1 : 0;
+  }
+  if (g_style.cur_icon_size < MIN_CUR_ICON) g_style.cur_icon_size = MIN_CUR_ICON;
+  if (g_style.cur_icon_size > MAX_CUR_ICON) g_style.cur_icon_size = MAX_CUR_ICON;
+  if (g_style.fc_icon_size < MIN_FC_ICON) g_style.fc_icon_size = MIN_FC_ICON;
+  if (g_style.fc_icon_size > MAX_FC_ICON) g_style.fc_icon_size = MAX_FC_ICON;
+}
+
+void style_load() {
+  style_set_defaults();
+  if (!g_fs_ok) return;
+  File f = LittleFS.open("/style.json", "r");
+  if (!f) return;
+  JsonDocument doc;
+  DeserializationError err = deserializeJson(doc, f);
+  f.close();
+  if (err) return;
+  load_style(doc);
+  style_validate();
+}
+
+static void save_el(JsonDocument& doc, const char* key, const ElementStyle& e) {
+  JsonObject o = doc[key].to<JsonObject>();
+  o["f"] = e.font;
+  o["s"] = e.size;
+  o["w"] = e.weight;
+  o["c"] = e.color;
+}
+
+bool style_save() {
+  if (!g_fs_ok) return false;
+  style_validate();
+  JsonDocument doc;
+  save_el(doc, "clock", g_style.el[EL_CLOCK]);
+  save_el(doc, "seconds", g_style.el[EL_SECONDS]);
+  save_el(doc, "date", g_style.el[EL_DATE]);
+  save_el(doc, "day", g_style.el[EL_DAY]);
+  save_el(doc, "high", g_style.el[EL_HIGH]);
+  save_el(doc, "low", g_style.el[EL_LOW]);
+  save_el(doc, "curtemp", g_style.el[EL_CUR_TEMP]);
+  doc["accent"] = g_style.clock_accent;
+  doc["border"] = g_style.border;
+  doc["bg"] = g_style.bg;
+  doc["cur_icon"] = g_style.cur_icon_size;
+  doc["fc_icon"] = g_style.fc_icon_size;
+
+  File f = LittleFS.open("/style.tmp", "w");
+  if (!f) return false;
+  size_t written = serializeJson(doc, f);
+  f.close();
+  if (written < 2) return false;
+  LittleFS.remove("/style.json");
+  return LittleFS.rename("/style.tmp", "/style.json");
+}
