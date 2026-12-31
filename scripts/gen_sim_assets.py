@@ -8,15 +8,16 @@ import struct
 from pathlib import Path
 
 from font_convert import to_vlw
-from gen_assets import AUTOMATE_FONTS, load_automate_font
+from gen_assets import EMBEDDED_FONTS, load_embedded_font
 
 ROOT = Path(__file__).resolve().parent.parent
 FONT_DIR = ROOT / "backup" / "geek-magic-2" / "http"
 ICONS_H = ROOT / "src" / "assets" / "icons.h"
 OUT = ROOT / "simulator" / "assets.js"
 
-FONT_NAMES = ["DX60", "DD120", "Alibaba20", "apps", "AutomateRegular", "AutomateLight"]
-FONT_IDS = [0, 4, 5, 6, 7, 8]
+FONT_NAMES = ["DX60", "DD120", "Alibaba20", "apps",
+              "AutomateRegular", "AutomateLight", "AutomataRegular", "AutomataLight"]
+FONT_IDS = [0, 4, 5, 6, 7, 8, 9, 10]
 
 
 def parse_icons():
@@ -45,8 +46,9 @@ def main():
     for name in FONT_NAMES[:4]:
         data = (FONT_DIR / f"{name}.vlw").read_bytes()
         fonts[name] = base64.b64encode(data).decode("ascii")
-    for _, name, filename in AUTOMATE_FONTS:
-        font = load_automate_font(filename)
+    for cfg in EMBEDDED_FONTS:
+        name = cfg["name"]
+        font = load_embedded_font(cfg)
         fonts[name] = base64.b64encode(to_vlw(font, name)).decode("ascii")
     icons = parse_icons()
     lines = [

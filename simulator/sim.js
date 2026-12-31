@@ -15,7 +15,10 @@
   const FONT_IDS = SIM_ASSETS.fontIds || FONT_ORDER.map((_, i) => i);
   const FONT_BY_ID = Object.fromEntries(FONT_IDS.map((id, i) => [id, FONT_ORDER[i]]));
   const FONT_ID = Object.fromEntries(FONT_ORDER.map((n, i) => [n, FONT_IDS[i]]));
-  const REF0 = { DX60: 43, DD120: 77, Alibaba20: 14, apps: 21, AutomateRegular: 43, AutomateLight: 43 };
+  const REF0 = {
+    DX60: 43, DD120: 77, Alibaba20: 14, apps: 21,
+    AutomateRegular: 43, AutomateLight: 43, AutomataRegular: 43, AutomataLight: 43,
+  };
 
   const STYLE_DEFS = [
     { key: 'clock', label: 'Clock', min: 20, max: 58, accent: true },

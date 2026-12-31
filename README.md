@@ -84,10 +84,13 @@ The build keeps the flash layout identical to the factory firmware so the stock 
 - Runtime style rendering: the stock LittleFS `.vlw` fonts (`DX60`, `DD120`, `Alibaba20`,
   `apps`) are read on demand (glyph metrics + bitmap scaling in RAM, no full font loaded),
   so switching families/sizes costs no extra app flash and keeps the image below the
-  stock OTA limit. Two additional fonts, `AutomateRegular` and `AutomateLight`, are
-  converted from the WOFF2 sources in `assets/stock/fonts/` at build time and embedded
-  in app flash as PackBits-compressed alpha glyphs (~26 KB total), so they need no
-  LittleFS files. Current temp uses the same style attributes as the other temp entries;
+  stock OTA limit. Four additional fonts, `AutomateRegular`, `AutomateLight`,
+  `AutomataRegular` and `AutomataLight`, are converted from the WOFF2/OTF sources in
+  `assets/stock/fonts/` at build time and embedded in app flash as LZSS-compressed
+  4-bit-alpha glyphs (~22 KB total), so they need no LittleFS files. The Automata trial
+  subset lacks `:`, `-` and `°`; a two-round-dot `:` is generated at build time, while
+  `-` and `°` fall back to `Alibaba20`. Current temp uses
+  the same style attributes as the other temp entries;
   current/forecast icon sizes are separate fields. Boot/status messages use the embedded
   boot font (printable ASCII) directly. Missing glyphs fall back to `Alibaba20`; bold is
   synthetic (1 px offset). Style is persisted to `/style.json`.
@@ -99,7 +102,8 @@ The build keeps the flash layout identical to the factory firmware so the stock 
   style** (or `GET /api/style/defaults` to inspect the baseline) to restore the baked-in
   values without reflashing. The JSON schema matches `/api/style`: `f` font id
   (`0 = DX60`, `4 = DD120`, `5 = Alibaba20`, `6 = apps`, `7 = AutomateRegular`,
-  `8 = AutomateLight`; legacy AF IDs are remapped to `DX60` on load), `s` cap height px,
+  `8 = AutomateLight`, `9 = AutomataRegular`, `10 = AutomataLight`; legacy AF IDs are
+  remapped to `DX60` on load), `s` cap height px,
   `w` weight (`0`/`1`), `c` RGB565 colour; `accent`,
   `border`, `bg` are RGB565; `cur_icon`/`fc_icon` are icon sizes in px. Do not upload a
   LittleFS image to install it — that would overwrite the stock fonts/config; the JSON is
@@ -126,7 +130,7 @@ The build keeps the flash layout identical to the factory firmware so the stock 
   such as DD120's narrow `1`), so seconds, minute and date changes update without
   flashing and without stale digit fragments.
 - HTML/JS simulator in `simulator/`: a standalone 240×240 canvas simulation of the
-  device UX using the same stock VLW fonts and embedded Automate fonts, RLE icons,
+  device UX using the same stock VLW fonts and embedded Automate/Automata fonts, RLE icons,
   layout and style schema. It runs
   the live clock, Open-Meteo or sample weather, brightness/night dimming, Network/Weather/
   Time/Style/Firmware tabs, simulated AP/STA/OTA/recovery flows and live per-element
@@ -156,9 +160,10 @@ Each build embeds a local-time version `YYYY-MM-DD HH:MM`; the image filename us
 
 `assets/stock/` contains the transparent 128×128 weather icons (`n01d…n50d.png`),
 the stock UI font used only at build time to bake the embedded boot/status font subset,
-and the Automate WOFF2 sources (`AutomateRegularW00.woff2`, `AutomateLightW00.woff2`).
+the Automate WOFF2 sources (`AutomateRegularW00.woff2`, `AutomateLightW00.woff2`) and the
+Automata OTF trial sources (`AutomataTRIALCopyrightEnricoSogari-*.otf`).
 Runtime UI text uses the device LittleFS `.vlw` fonts `DX60`, `DD120`, `Alibaba20` and
-`apps`, plus the embedded Automate fonts; the simulator bundles the same fonts.
+`apps`, plus the embedded Automate/Automata fonts; the simulator bundles the same fonts.
 `scripts/gen_assets.py` produces:
 
 - `src/assets/icons.h` — RGB565 + 4-bit alpha run-length encoded icons (24-bit runs:
@@ -166,10 +171,13 @@ Runtime UI text uses the device LittleFS `.vlw` fonts `DX60`, `DD120`, `Alibaba2
   current and forecast);
 - `src/assets/fonts.h` — embedded boot/status font subset (printable ASCII; runtime
   digits/letters are rendered from the stock LittleFS `.vlw` files through `src/vlw.cpp`);
-- `src/assets/automate_fonts.h` — PackBits-compressed glyph data for the two Automate
-  fonts (rasterized at 43 px digit height; digits, `:`, `-`, `°`, weekday/NOW letters).
-  The Automate `:` glyph's horizontal padding is cropped by
+- `src/assets/embedded_fonts.h` — LZSS-compressed 4-bit-alpha glyph data for the four
+  Automate/Automata fonts (rasterized at 43 px digit height; digits, `:`, `-`, `°`,
+  weekday/NOW letters). The Automate `:` glyph's horizontal padding is cropped by
   `AUTOMATE_COLON_PAD_CROP` (0.5) in `scripts/gen_assets.py` without scaling the dots.
+  Automata lacks `:`, `-` and `°`; its `:` is generated as two circular dots, with its
+  advance cropped by `AUTOMATA_COLON_WIDTH_CROP` (0.4), while `-` and `°` still fall back
+  to `Alibaba20` on device/simulator.
 
 Re-run with `python3 scripts/gen_assets.py` (needs Pillow; WOFF2 decoding falls back to
 `woff2_decompress` if Pillow's FreeType lacks Brotli) after changing sizes or sources.
@@ -276,12 +284,12 @@ src/web.{h,cpp}          ESP8266WebServer routes, OTA, AP DNS, /api/style
 src/webpage.h            generated gzipped configuration page from assets/webpage.html
 src/assets/icons.h       generated icon data
 src/assets/fonts.h       embedded fallback message font subset
-src/assets/automate_fonts.h generated embedded Automate font glyph data
+src/assets/embedded_fonts.h generated embedded Automate/Automata font glyph data
 src/assets/default_style.h generated baked-in style JSON header
 assets/default-style.json editable baked-in default style source
 assets/webpage.html      editable gzipped configuration page source
-assets/stock/            stock icons + fonts (and Automate WOFF2s) used by scripts/gen_assets.py
-scripts/font_convert.py  WOFF2/OTF/TTF → VLW / PackBits glyph conversion helpers
+assets/stock/            stock icons + fonts (Automate/Automata sources) used by scripts/gen_assets.py
+scripts/font_convert.py  WOFF2/OTF/TTF → VLW / LZSS glyph conversion helpers
 scripts/gen_assets.py    icon/font asset generator (Pillow)
 scripts/embed_style.py   embeds assets/default-style.json before build
 scripts/embed_webpage.py gzips assets/webpage.html into src/webpage.h before build

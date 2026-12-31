@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
 
 def _load_font_loader(path: Path):
@@ -64,7 +64,7 @@ def _pixel_size_for_cap(loader, cap: int) -> int:
     return best[1]
 
 
-def convert_font(path, cap: int, chars):
+def convert_font(path, cap: int, chars, allow_missing: bool = False):
     """Rasterize chars so digit '0' is cap pixels tall; return glyph records."""
     loader = _load_font_loader(Path(path))
     px = _pixel_size_for_cap(loader, cap)
@@ -79,10 +79,14 @@ def convert_font(path, cap: int, chars):
             and g["gh"] == notdef["gh"]
             and g["bitmap"] == notdef["bitmap"]
         ):
+            if allow_missing:
+                continue
             raise SystemExit(f"glyph {ch!r} missing in {path}")
         g["u"] = ord(ch)
         glyphs.append(g)
-    digit = next(g for g in glyphs if g["u"] == ord("0"))
+    digit = next((g for g in glyphs if g["u"] == ord("0")), None)
+    if digit is None:
+        raise SystemExit(f"missing digit '0' in {path}")
     if digit["gh"] != cap:
         raise SystemExit(f"digit height {digit['gh']} != {cap} in {path}")
     for g in glyphs:
@@ -108,6 +112,122 @@ def crop_glyph_padding_x(g: dict, fraction: float) -> None:
     g["adv"] = gw + new_left + new_right
 
 
+def quantize_glyph_alpha4(g: dict) -> None:
+    """Quantize a glyph bitmap to 4-bit alpha expanded back to 0..255."""
+    g["bitmap"] = bytes((((v * 15 + 127) // 255) * 17) for v in g["bitmap"])
+
+
+def make_synthetic_colon(cap: int, dot_d: float = 5.5, top_c: float = 28.0,
+                         bottom_c: float = 9.0, adv: int = 22, ss: int = 16) -> dict:
+    """Build a two-round-dot colon sized relative to the cap height."""
+    max_y = top_c + dot_d / 2
+    w = max(1, round(dot_d * ss))
+    h = max(1, round(max_y * ss))
+    im = Image.new("L", (w, h), 0)
+    draw = ImageDraw.Draw(im)
+    r = dot_d * ss / 2
+    for cy in (top_c, bottom_c):
+        y = (max_y - cy) * ss
+        draw.ellipse((w / 2 - r, y - r, w / 2 + r, y + r), fill=255)
+    im = im.resize((max(1, round(w / ss)), max(1, round(h / ss))), Image.LANCZOS)
+    im = im.point(lambda v: ((v * 15 + 127) // 255) * 17)
+    bb = im.getbbox()
+    if not bb:
+        raise SystemExit("synthetic colon rendered empty")
+    im = im.crop(bb)
+    gw, gh = im.size
+    top_above = top_c + dot_d / 2
+    pad_top = round(2 * ((cap - top_above) - (cap - gh) / 2))
+    if pad_top < 0:
+        pad_top = 0
+    out = Image.new("L", (gw, gh + pad_top), 0)
+    out.paste(im, (0, pad_top))
+    return {
+        "gw": gw,
+        "gh": gh + pad_top,
+        "adv": max(adv, gw),
+        "dx": max(0, (adv - gw) // 2),
+        "dy": round(top_above) + pad_top,
+        "bitmap": out.tobytes(),
+    }
+
+
+def lzss_compress(data: bytes, window: int = 2048, maxlen: int = 18) -> bytes:
+    """Compress to flag-byte LZSS tokens: 1=literal, 0=15-bit backreference."""
+    out = bytearray()
+    n = len(data)
+    i = 0
+    flags = 0
+    fcount = 0
+    flagpos = 0
+
+    def start_token(is_literal: bool) -> None:
+        nonlocal flags, fcount, flagpos
+        if fcount == 0:
+            flagpos = len(out)
+            out.append(0)
+        if is_literal:
+            flags |= 1 << fcount
+        fcount += 1
+        if fcount == 8:
+            out[flagpos] = flags
+            flags = 0
+            fcount = 0
+
+    while i < n:
+        best_len = 0
+        best_off = 0
+        start = max(0, i - window)
+        for j in range(start, i):
+            if data[j] != data[i]:
+                continue
+            l = 1
+            while l < maxlen and i + l < n and data[j + l] == data[i + l]:
+                l += 1
+            if l > best_len:
+                best_len = l
+                best_off = i - j
+                if l == maxlen:
+                    break
+        if best_len >= 3:
+            start_token(False)
+            val = ((best_len - 3) << 11) | (best_off - 1)
+            out.append(val & 0xFF)
+            out.append((val >> 8) & 0xFF)
+            i += best_len
+        else:
+            start_token(True)
+            out.append(data[i])
+            i += 1
+    if fcount:
+        out[flagpos] = flags
+    return bytes(out)
+
+
+def lzss_decompress(data: bytes, out_len: int) -> bytes:
+    out = bytearray()
+    i = 0
+    while i < len(data) and len(out) < out_len:
+        flags = data[i]
+        i += 1
+        for bit in range(8):
+            if i >= len(data) or len(out) >= out_len:
+                break
+            if flags & (1 << bit):
+                out.append(data[i])
+                i += 1
+            else:
+                val = data[i] | (data[i + 1] << 8)
+                i += 2
+                length = (val >> 11) + 3
+                dist = (val & 0x7FF) + 1
+                for _ in range(length):
+                    out.append(out[-dist])
+    if len(out) != out_len:
+        raise ValueError(f"LZSS decode size {len(out)} != {out_len}")
+    return bytes(out)
+
+
 def to_vlw(font: dict, name: str) -> bytes:
     """Serialize converted glyphs in the TFT_eSPI VLW v11 layout."""
     glyphs = font["glyphs"]
@@ -118,46 +238,4 @@ def to_vlw(font: dict, name: str) -> bytes:
     for g in glyphs:
         out += g["bitmap"]
     out += bytes([len(name)]) + name.encode() + bytes([len("Regular")]) + b"Regular" + bytes([1])
-    return bytes(out)
-
-
-def packbits_encode(data: bytes) -> bytes:
-    out = bytearray()
-    n = len(data)
-    i = 0
-    while i < n:
-        run = 1
-        while i + run < n and data[i + run] == data[i] and run < 128:
-            run += 1
-        if run >= 3:
-            out.append(257 - run)
-            out.append(data[i])
-            i += run
-            continue
-        start = i
-        i += 1
-        while i < n and i - start < 128:
-            if i + 2 < n and data[i] == data[i + 1] == data[i + 2]:
-                break
-            i += 1
-        out.append(i - start - 1)
-        out += data[start:i]
-    return bytes(out)
-
-
-def packbits_decode(data: bytes) -> bytes:
-    out = bytearray()
-    i = 0
-    n = len(data)
-    while i < n:
-        c = data[i]
-        i += 1
-        if c < 128:
-            count = c + 1
-            out += data[i : i + count]
-            i += count
-        elif c != 128:
-            count = 257 - c
-            out += bytes([data[i]]) * count
-            i += 1
     return bytes(out)

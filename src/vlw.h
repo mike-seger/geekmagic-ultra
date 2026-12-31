@@ -10,9 +10,11 @@ enum StockFontId {
   STOCK_APPS = 6,
   STOCK_AUTOMATE_REGULAR = 7,
   STOCK_AUTOMATE_LIGHT = 8,
+  STOCK_AUTOMATA_REGULAR = 9,
+  STOCK_AUTOMATA_LIGHT = 10,
 };
 
-constexpr uint8_t STOCK_FONT_COUNT = 6;
+constexpr uint8_t STOCK_FONT_COUNT = 8;
 
 uint8_t vlw_font_count();
 uint8_t vlw_font_id_at(uint8_t index);

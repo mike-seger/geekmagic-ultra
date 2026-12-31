@@ -2,7 +2,7 @@
 
 #include <LittleFS.h>
 
-#include "assets/automate_fonts.h"
+#include "assets/embedded_fonts.h"
 
 struct StockFontInfo {
   const char* name;
@@ -17,6 +17,8 @@ static const StockFontInfo FONTS[STOCK_FONT_COUNT] = {
     {"apps", 21, STOCK_APPS},
     {"AutomateRegular", 43, STOCK_AUTOMATE_REGULAR},
     {"AutomateLight", 43, STOCK_AUTOMATE_LIGHT},
+    {"AutomataRegular", 43, STOCK_AUTOMATA_REGULAR},
+    {"AutomataLight", 43, STOCK_AUTOMATA_LIGHT},
 };
 
 static const StockFontInfo* font_info(uint8_t id) {
@@ -73,6 +75,10 @@ static const EmbeddedFont* embedded_font(uint8_t fid) {
       return &automate_regular_font;
     case STOCK_AUTOMATE_LIGHT:
       return &automate_light_font;
+    case STOCK_AUTOMATA_REGULAR:
+      return &automata_regular_font;
+    case STOCK_AUTOMATA_LIGHT:
+      return &automata_light_font;
     default:
       return nullptr;
   }
@@ -171,28 +177,42 @@ static bool collect_glyphs(FontHandle& h, uint8_t fid, const uint16_t* chars, Gl
   return true;
 }
 
-static bool unpack_packbits(const uint8_t* src, uint16_t len, uint8_t* dst, uint32_t out_len) {
+static bool unpack_lzss_a4(const uint8_t* src, uint16_t len, uint8_t* out, uint32_t out_len) {
+  uint32_t packed_len = (out_len + 1) / 2;
   uint32_t i = 0, o = 0;
   while (i < len) {
-    int8_t c = (int8_t)pgm_read_byte(src + i++);
-    if (c >= 0) {
-      uint32_t n = (uint32_t)c + 1;
-      if (n > (uint32_t)(len - i) || n > out_len - o) return false;
-      for (uint32_t k = 0; k < n; k++) dst[o++] = pgm_read_byte(src + i + k);
-      i += n;
-    } else if (c != -128) {
-      if (i >= len) return false;
-      uint32_t n = (uint32_t)(1 - c);
-      if (n > out_len - o) return false;
-      uint8_t v = pgm_read_byte(src + i++);
-      for (uint32_t k = 0; k < n; k++) dst[o++] = v;
+    uint8_t flags = pgm_read_byte(src + i++);
+    for (uint8_t bit = 0; bit < 8 && i < len; bit++) {
+      if (flags & (1 << bit)) {
+        if (o >= packed_len) return false;
+        out[o++] = pgm_read_byte(src + i++);
+      } else {
+        if (i + 1 >= len || o >= packed_len) return false;
+        uint16_t v = (uint16_t)pgm_read_byte(src + i) |
+                     ((uint16_t)pgm_read_byte(src + i + 1) << 8);
+        i += 2;
+        uint32_t dist = (v & 0x7FF) + 1;
+        uint32_t count = ((uint32_t)(v >> 11) & 0x1F) + 3;
+        if (dist > o || count > packed_len - o) return false;
+        for (uint32_t k = 0; k < count; k++) {
+          out[o] = out[o - dist];
+          o++;
+        }
+      }
     }
   }
-  return o == out_len;
+  if (o != packed_len) return false;
+  for (int32_t p = (int32_t)packed_len - 1; p >= 0; p--) {
+    uint8_t v = out[p];
+    uint32_t idx = (uint32_t)p * 2;
+    out[idx] = (uint8_t)((v & 0x0F) * 17);
+    if (idx + 1 < out_len) out[idx + 1] = (uint8_t)((v >> 4) * 17);
+  }
+  return true;
 }
 
 static bool load_glyph(FontHandle& h, const GlyphInfo& g, uint8_t* out, uint32_t bytes) {
-  if (g.rle) return unpack_packbits(g.rle, g.rleLen, out, bytes);
+  if (g.rle) return unpack_lzss_a4(g.rle, g.rleLen, out, bytes);
   return h.file && h.file.seek(g.bmOff) && h.file.read(out, bytes) == (int)bytes;
 }
 
