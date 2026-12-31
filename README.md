@@ -10,8 +10,8 @@ below with **NOW** plus the next three forecast days.
 
 Compared with the reference mock-up this build:
 
-- scales the clock to fill the full horizontal space, with a 3 px larger vertical gap
-  between the date and time rows (taken from the four cells below);
+- scales the clock to fill the full horizontal space and auto-scales the date line to fill
+  the width, using the extra date-line height taken from the forecast rows;
 - shows **NOW + 3 forecast days** in the 2×2 grid; the NOW cell keeps today's high/low
   steady at the bottom-left, shows the current temperature at the top-right with the
   same 4 px padding, and centers the current condition icon in the remaining space;
@@ -24,7 +24,8 @@ Compared with the reference mock-up this build:
 - shows each forecast's **low** temperature (blue) with the **high above it** (orange);
 - digits use the stock current-temperature font (DX60) with normalised digit heights/baselines;
   positive temperatures have no `+`; styles are configurable at runtime (see below);
-- date format is `DDD YYYY-MM-DD`;
+- date format is `DDD YYYY-MM-DD`; the weekday+date line auto-fits the full width, keeping
+  the configured Date/Weekday font and size ratio;
 - uses the panel's BGR order (`TFT_RGB_ORDER=0`) and `setSwapBytes(true)` for
   `pushImage()` text glyphs so on-device colours match `preview.png`.
 
@@ -33,12 +34,13 @@ Geometry (240×240):
 | Element | Position |
 |---|---|
 | Outer border | none (no rounded perimeter); internal grid lines are full-width/full-height |
-| Top / forecast divider | 1px horizontal line below the clock, dynamically at `y = 28 + clock_size + 7` (with parity adjustment to keep both forecast rows equal; default `y=94` at clock 58 px) |
-| Date row (`DDD YYYY-MM-DD`) | `(14, 8)`, Alibaba weekday + DX60 digit subset, green |
-| Time (`HH:MM`, seconds) | `(8, 28)`, stock DX60 digits filling the full width up to `x=232` (white hour, orange colon+minutes, blue seconds); seconds bottom-aligned with the clock digits |
-| Forecast grid | below the divider to the screen bottom (`y=239`); 1px dividers at `x=120` and the midpoint of the full grid area, adjusted so both rows have equal height (default 72 px each) |
-| NOW cell (top-left) | label `NOW`, current weather icon (default 42 px, `cur_icon`) centered in the largest free rectangle (right of the left text column and below the current temperature), today high/low steady bottom-left, current temperature top-right with 4 px padding |
-| Forecast cells | day label top-left, high/low temps bottom-left, forecast icon (default 64 px, `fc_icon`) centered in the remaining space |
+| Top / forecast divider | 1px horizontal line below the clock, dynamically at `y = time_y + clock_size + 7` where `time_y = 8 + date_line_height + 7` (with parity adjustment to keep both forecast rows equal); the baked style fits the date line to 20 px and uses a 52 px clock, giving `time_y=35` and divider `y=94` |
+| Date row (`DDD YYYY-MM-DD`) | `(8, 8)`, auto-scaled to fill the horizontal advance width (`x=8..232`) using the configured Date/Weekday fonts, weights, colours and size ratio (baked style: `apps` + `Alibaba20`, fitted to ~20 px); if its height changes at midnight the full layout redraws |
+| Time (`HH:MM`, seconds) | `(8, time_y)`, stock configured clock font filling the full width up to `x=232` (baked style: 52 px DD120; white hour, green colon+minutes, magenta seconds); seconds bottom-aligned with the clock digits |
+| Bottom margin | configurable in Style (`bottom_margin`, default `2` px, range `0–20`); the grid ends above it at `y = 239 − margin` (default `y=237`) |
+| Forecast grid | below the divider to the grid bottom; 1px dividers at `x=120` and the midpoint of the grid area, adjusted so both rows have equal height (71 px each at the baked default style) |
+| NOW cell (top-left) | label `NOW`, current weather icon (baked default 48 px, `cur_icon`) centered in the largest free rectangle (right of the left text column and below the current temperature), today high/low steady bottom-left, current temperature top-right with 4 px padding |
+| Forecast cells | day label top-left, high/low temps bottom-left, forecast icon (baked default 50 px, `fc_icon`) centered in the remaining space |
 
 ## Hardware
 
@@ -74,7 +76,9 @@ The build keeps the flash layout identical to the factory firmware so the stock 
   - Time: brightness slider, night dimming window, manual UTC offset option;
   - Style: table layout with Element / Font / Size / Weight / Color / Accent columns for
     clock hour, seconds, date, weekday, high, low and current temp, plus current/forecast
-    icon sizes, grid line colour and background;
+    icon sizes, bottom margin (default 2 px), grid line colour and background. Date and
+    Weekday sizes set the ratio of the auto-fitted date line (and Weekday also sizes the
+    forecast day labels);
   - Firmware: OTA upload, reboot.
 - Runtime style rendering: the stock LittleFS `.vlw` fonts (`DX60`, `AF120`, `AF80`,
   `AF40`, `DD120`, `Alibaba20`, `apps`) are read on demand (glyph metrics + bitmap
@@ -138,7 +142,7 @@ cd firmwares/geekmagic/ultra
 Manual build: `~/.platformio/penv/bin/pio run` (output
 `.pio/build/smalltv-ultra/firmware.bin`).
 
-Each build embeds a local-time version `YYYY-MM-DD HH:MM`; the image filename uses that timestamp with `:` replaced by `_`. The combined image is ~506 KB (518 016 bytes); the flash split is the stock 4 MB / 3 MB LittleFS layout
+Each build embeds a local-time version `YYYY-MM-DD HH:MM`; the image filename uses that timestamp with `:` replaced by `_`. The combined image is ~508 KB (519 760 bytes); the flash split is the stock 4 MB / 3 MB LittleFS layout
 (`eagle.flash.4m3m.ld`), and the eboot bootloader is byte-identical to the stock one.
 
 ### Assets
@@ -177,13 +181,13 @@ Re-run with `python3 scripts/gen_assets.py` (needs Pillow) after changing sizes 
    `http://` prefix or port is accepted). The equivalent raw request is:
 
    ```sh
-   curl -F "firmware=@\"dist/smalltv-ultra-alt-2026-12-31 00_06.bin\"" "http://<device-ip>/update"
+   curl -F "firmware=@\"dist/smalltv-ultra-alt-2026-12-31 01_08.bin\"" "http://<device-ip>/update"
    ```
 
    The stock `Updater` stages the image after the current sketch and eboot copies it to
    `0x0` on reset. The available staging space is `1 MB − current sketch size`; for
    Ultra-V9.0.50 that is 544 768 bytes and for Ultra-V9.0.55 532 480 bytes; this image
-   is 518 016 bytes. If your stock version refuses it with `Not Enough Space`, use the
+   is 519 760 bytes. If your stock version refuses it with `Not Enough Space`, use the
    bridge path below.
 3. **Bridge path (alternative, tested by the community):** upload the frozen jailbreak
    bridge from [u1pns/smalltv-ultra](https://github.com/u1pns/smalltv-ultra)

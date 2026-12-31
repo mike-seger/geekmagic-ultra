@@ -10,15 +10,16 @@
 AltStyle g_style;
 
 static const uint8_t MIN_SIZE[EL_COUNT] = {20, 10, 8, 8, 8, 8, 8};
-static const uint8_t MAX_SIZE[EL_COUNT] = {58, 28, 15, 15, 16, 16, 16};
+static const uint8_t MAX_SIZE[EL_COUNT] = {58, 28, 20, 20, 16, 16, 16};
 static const uint8_t MIN_CUR_ICON = 20, MAX_CUR_ICON = 48;
 static const uint8_t MIN_FC_ICON = 24, MAX_FC_ICON = 72;
+static const uint8_t MAX_BOTTOM_MARGIN = 20;
 
 static const ElementStyle DEFAULTS[EL_COUNT] = {
     {STOCK_DX60, 58, 0, 0xFFFF},      // clock (hour)
     {STOCK_DX60, 24, 0, 0x8EDF},      // seconds
-    {STOCK_DX60, 13, 0, 0x3FED},      // date numbers
-    {STOCK_ALIBABA20, 13, 0, 0x3FED}, // weekday / day names
+    {STOCK_DX60, 15, 0, 0x3FED},      // date numbers
+    {STOCK_ALIBABA20, 15, 0, 0x3FED}, // weekday / day names
     {STOCK_DX60, 13, 0, 0xF527},      // high temperature
     {STOCK_DX60, 13, 0, 0x8EDF},      // low temperature
     {STOCK_DX60, 13, 0, 0xFFFF},      // current temperature
@@ -45,6 +46,7 @@ static void load_style(JsonVariantConst doc) {
   g_style.bg = (uint16_t)(doc["bg"] | (int)g_style.bg);
   g_style.cur_icon_size = (uint8_t)(doc["cur_icon"] | (int)g_style.cur_icon_size);
   g_style.fc_icon_size = (uint8_t)(doc["fc_icon"] | (int)g_style.fc_icon_size);
+  g_style.bottom_margin = (uint8_t)(doc["bottom_margin"] | (int)g_style.bottom_margin);
 }
 
 void style_set_defaults() {
@@ -54,6 +56,7 @@ void style_set_defaults() {
   g_style.bg = 0x0000;
   g_style.cur_icon_size = 42;
   g_style.fc_icon_size = 64;
+  g_style.bottom_margin = 2;
 
   JsonDocument doc;
   if (!deserializeJson(doc, STYLE_DEFAULT_JSON)) {
@@ -81,6 +84,7 @@ void style_validate() {
   if (g_style.cur_icon_size > MAX_CUR_ICON) g_style.cur_icon_size = MAX_CUR_ICON;
   if (g_style.fc_icon_size < MIN_FC_ICON) g_style.fc_icon_size = MIN_FC_ICON;
   if (g_style.fc_icon_size > MAX_FC_ICON) g_style.fc_icon_size = MAX_FC_ICON;
+  if (g_style.bottom_margin > MAX_BOTTOM_MARGIN) g_style.bottom_margin = MAX_BOTTOM_MARGIN;
 }
 
 void style_load() {
@@ -120,6 +124,7 @@ bool style_save() {
   doc["bg"] = g_style.bg;
   doc["cur_icon"] = g_style.cur_icon_size;
   doc["fc_icon"] = g_style.fc_icon_size;
+  doc["bottom_margin"] = g_style.bottom_margin;
 
   File f = LittleFS.open("/style.tmp", "w");
   if (!f) return false;

@@ -145,8 +145,11 @@ static void update_ui() {
   }
 
   if (day != g_last_day) {
-    ui_draw_date(lt);
     g_last_day = day;
+    if (ui_draw_date(lt)) {
+      g_need_full_redraw = true;
+      return;
+    }
   }
   if (lt.tm_hour != g_last_hour || lt.tm_min != g_last_min) {
     ui_draw_time(lt.tm_hour, lt.tm_min, lt.tm_sec);

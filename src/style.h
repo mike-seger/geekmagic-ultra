@@ -26,6 +26,7 @@ struct AltStyle {
   uint16_t bg;
   uint8_t cur_icon_size;
   uint8_t fc_icon_size;
+  uint8_t bottom_margin;
 };
 
 extern AltStyle g_style;

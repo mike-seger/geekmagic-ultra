@@ -10,4 +10,4 @@ void ui_show_message(const char* l1, const char* l2 = nullptr, const char* l3 = 
 void ui_draw_full(const struct tm& lt, const WeatherData& w);
 void ui_draw_time(int hour, int minute, int second);
 void ui_draw_seconds(int second);
-void ui_draw_date(const struct tm& lt);
+bool ui_draw_date(const struct tm& lt);

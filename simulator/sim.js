@@ -18,25 +18,26 @@
   const STYLE_DEFS = [
     { key: 'clock', label: 'Clock', min: 20, max: 58, accent: true },
     { key: 'seconds', label: 'Seconds', min: 10, max: 28 },
-    { key: 'date', label: 'Date', min: 8, max: 15 },
-    { key: 'day', label: 'Weekday', min: 8, max: 15 },
+    { key: 'date', label: 'Date', min: 8, max: 20 },
+    { key: 'day', label: 'Weekday', min: 8, max: 20 },
     { key: 'high', label: 'High', min: 8, max: 16 },
     { key: 'low', label: 'Low', min: 8, max: 16 },
     { key: 'curtemp', label: 'Current', min: 8, max: 16 },
   ];
   const STYLE_DEFAULT = {
-    clock:   { "f": 4, "s": 51, "w": 0, "c": 65535 },
-    seconds: { "f": 4, "s": 28, "w": 0, "c": 36575 },
-    date:    { "f": 6, "s": 11, "w": 0, "c": 16365 },
-    day:     { "f": 5, "s": 11, "w": 0, "c": 16365 },
-    high:    { "f": 4, "s": 15, "w": 0, "c": 62759 },
-    low:     { "f": 4, "s": 15, "w": 0, "c": 36575 },
+    clock:   { "f": 4, "s": 52, "w": 0, "c": 63488 },
+    seconds: { "f": 4, "s": 42, "w": 0, "c": 59423 },
+    date:    { "f": 6, "s": 15, "w": 0, "c": 65504 },
+    day:     { "f": 5, "s": 15, "w": 0, "c": 65504 },
+    high:    { "f": 4, "s": 16, "w": 0, "c": 62759 },
+    low:     { "f": 4, "s": 16, "w": 0, "c": 36575 },
     curtemp: { "f": 4, "s": 15, "w": 0, "c": 65535 },
-    accent: 62759,
+    accent: 2016,
     border: 4878,
     bg: 0,
     cur_icon: 48,
-    fc_icon: 64
+    fc_icon: 50,
+    bottom_margin: 2
   };
   const EL_MIN = Object.fromEntries(STYLE_DEFS.map(d => [d.key, d.min]));
   const EL_MAX = Object.fromEntries(STYLE_DEFS.map(d => [d.key, d.max]));
@@ -79,7 +80,8 @@
     lines.push(`  "border": ${st.border},`);
     lines.push(`  "bg": ${st.bg},`);
     lines.push(`  "cur_icon": ${st.cur_icon},`);
-    lines.push(`  "fc_icon": ${st.fc_icon}`);
+    lines.push(`  "fc_icon": ${st.fc_icon},`);
+    lines.push(`  "bottom_margin": ${st.bottom_margin ?? 2}`);
     lines.push('}');
     return lines.join('\n');
   }
@@ -99,6 +101,8 @@
     st.bg = clamp(parseInt(st.bg, 10) || 0, 0, 0xFFFF);
     st.cur_icon = clamp(parseInt(st.cur_icon, 10) || 42, 20, 48);
     st.fc_icon = clamp(parseInt(st.fc_icon, 10) || 64, 24, 72);
+    const bm = parseInt(st.bottom_margin, 10);
+    st.bottom_margin = Number.isFinite(bm) ? clamp(bm, 0, 20) : 2;
     return st;
   }
 
@@ -338,21 +342,72 @@
   // ---------------------------------------------------------------- UI render
 
   const OUTER_X = 4, OUTER_Y = 4, OUTER_W = 232, OUTER_H = 232;
-  const GRID_BOTTOM = 239;
   const GRID_MID_X = OUTER_X + OUTER_W / 2;
-  const DATE_X = 14, DATE_Y = 8, TIME_X = 8, TIME_Y = 28;
+  const DATE_X = 8, DATE_Y = 8, TIME_X = 8, DATE_TIME_GAP = 7;
+  const TOP_TEXT_RIGHT = OUTER_X + OUTER_W - 4;
 
-  function layoutFor(clockSize) {
-    let topDivY = TIME_Y + clockSize + 7;
-    if (((GRID_BOTTOM - (topDivY + 1) + 1) & 1) === 0) topDivY++;
+  function dateGap(datePx) {
+    return Math.max(3, Math.floor((datePx * 2) / 5));
+  }
+
+  function fitDateLine(daySt, dateSt, wd, ds) {
+    const target = TOP_TEXT_RIGHT - DATE_X;
+    const measure = (fontId, px, weight, text) =>
+      renderStyled(false, fontId, px, weight, 0, 0, text, 0, 0);
+    const day0 = measure(daySt.f, daySt.s, daySt.w, wd);
+    const date0 = measure(dateSt.f, dateSt.s, dateSt.w, ds);
+    const fallback = () => ({
+      dayPx: daySt.s,
+      datePx: dateSt.s,
+      gap: dateGap(dateSt.s),
+    });
+    if (!day0 || !date0) return fallback();
+    const baseW = day0 + dateGap(dateSt.s) + date0;
+    if (!baseW) return fallback();
+    const scale = target / baseW;
+    let curDay = Math.max(1, Math.round(daySt.s * scale));
+    let curDate = Math.max(1, Math.round(dateSt.s * scale));
+    let best = null;
+    for (let iter = 0; iter < 5; iter++) {
+      const dw = measure(daySt.f, curDay, daySt.w, wd);
+      const tw = measure(dateSt.f, curDate, dateSt.w, ds);
+      if (!dw || !tw) break;
+      const gap = dateGap(curDate);
+      const width = dw + gap + tw;
+      if (width <= target && (!best || width > best.width)) {
+        best = { dayPx: curDay, datePx: curDate, gap, width };
+      }
+      if (width === target) break;
+      const ratio = target / width;
+      let nextDay = Math.max(1, Math.round(curDay * ratio));
+      let nextDate = Math.max(1, Math.round(curDate * ratio));
+      if (nextDay === curDay && nextDate === curDate) {
+        if (width > target) {
+          if (curDay >= curDate) nextDay = Math.max(1, curDay - 1);
+          else nextDate = Math.max(1, curDate - 1);
+        } else {
+          break;
+        }
+        if (nextDay === curDay && nextDate === curDate) break;
+      }
+      curDay = nextDay;
+      curDate = nextDate;
+    }
+    return best || fallback();
+  }
+
+  function layoutFor(clockSize, bottomMargin, timeY) {
+    const gridBottom = Math.max(24, 239 - bottomMargin);
+    let topDivY = timeY + clockSize + 7;
+    if (((gridBottom - (topDivY + 1) + 1) & 1) === 0) topDivY++;
     const gridY = topDivY + 1;
-    const gridMidY = Math.floor((gridY + GRID_BOTTOM) / 2);
+    const gridMidY = Math.floor((gridY + gridBottom) / 2);
     return {
-      topDivY, gridY, gridMidY,
+      topDivY, gridY, gridMidY, gridBottom,
       cellLeft: [OUTER_X + 1, GRID_MID_X + 1],
       cellRight: [GRID_MID_X - 1, OUTER_X + OUTER_W - 2],
       cellTop: [gridY, gridMidY + 1],
-      cellBottom: [gridMidY - 1, GRID_BOTTOM],
+      cellBottom: [gridMidY - 1, gridBottom],
     };
   }
 
@@ -410,20 +465,21 @@
     const bg = st.bg;
     const t = localParts();
     const daySt = st.day, dateSt = st.date, clockSt = st.clock, secSt = st.seconds;
-    const L = layoutFor(clockSt.s);
-    fillScreen(bg);
-    drawFastHLine(0, L.topDivY, W, st.border);
-    drawFastVLine(GRID_MID_X, L.gridY, H - L.gridY, st.border);
-    drawFastHLine(0, L.gridMidY, W, st.border);
-
-    const maxh = Math.max(daySt.s, dateSt.s);
-    const topDay = DATE_Y + (maxh - daySt.s);
-    const topDate = DATE_Y + (maxh - dateSt.s);
-    const gap = Math.max(3, Math.floor((dateSt.s * 2) / 5));
     const wd = WD[t.wday];
     const ds = `${String(t.year).padStart(4, '0')}-${String(t.month).padStart(2, '0')}-${String(t.day).padStart(2, '0')}`;
-    let x = DATE_X + renderStyled(true, daySt.f, daySt.s, daySt.w, DATE_X, topDay, wd, daySt.c, bg);
-    renderStyled(true, dateSt.f, dateSt.s, dateSt.w, x + gap, topDate, ds, dateSt.c, bg);
+    const df = fitDateLine(daySt, dateSt, wd, ds);
+    const maxh = Math.max(df.dayPx, df.datePx);
+    const timeY = DATE_Y + maxh + DATE_TIME_GAP;
+    const L = layoutFor(clockSt.s, st.bottom_margin ?? 2, timeY);
+    fillScreen(bg);
+    drawFastHLine(0, L.topDivY, W, st.border);
+    drawFastVLine(GRID_MID_X, L.gridY, L.gridBottom - L.gridY + 1, st.border);
+    drawFastHLine(0, L.gridMidY, W, st.border);
+
+    const topDay = DATE_Y + (maxh - df.dayPx);
+    const topDate = DATE_Y + (maxh - df.datePx);
+    let x = DATE_X + renderStyled(true, daySt.f, df.dayPx, daySt.w, DATE_X, topDay, wd, daySt.c, bg);
+    renderStyled(true, dateSt.f, df.datePx, dateSt.w, x + df.gap, topDate, ds, dateSt.c, bg);
 
     const weather = state.weather;
     const labelFor = i => i === 0 ? 'NOW' : WD[weather.days[i].wday];
@@ -486,10 +542,10 @@
     const hh = String(t.hour).padStart(2, '0');
     const mm = String(t.min).padStart(2, '0');
     const ss = String(t.sec).padStart(2, '0');
-    x = TIME_X + renderStyled(true, clockSt.f, clockSt.s, clockSt.w, TIME_X, TIME_Y, hh, clockSt.c, bg);
-    x += renderStyled(true, clockSt.f, clockSt.s, clockSt.w, x, TIME_Y, ':', st.accent, bg);
-    x += renderStyled(true, clockSt.f, clockSt.s, clockSt.w, x, TIME_Y, mm, st.accent, bg);
-    let secTop = TIME_Y + clockSt.s - secSt.s;
+    x = TIME_X + renderStyled(true, clockSt.f, clockSt.s, clockSt.w, TIME_X, timeY, hh, clockSt.c, bg);
+    x += renderStyled(true, clockSt.f, clockSt.s, clockSt.w, x, timeY, ':', st.accent, bg);
+    x += renderStyled(true, clockSt.f, clockSt.s, clockSt.w, x, timeY, mm, st.accent, bg);
+    let secTop = timeY + clockSt.s - secSt.s;
     if (secTop < 0) secTop = 0;
     renderStyled(true, secSt.f, secSt.s, secSt.w, x + 3, secTop, ss, secSt.c, bg);
   }
@@ -680,6 +736,9 @@
     rows += `<tr><td>Forecast icon</td><td class="dim">—</td>
       <td><input id="st_fc_icon" type="number" min="24" max="72" value="${state.style.fc_icon}"> px</td>
       <td class="dim">—</td><td class="dim">—</td><td class="dim">—</td></tr>`;
+    rows += `<tr><td>Bottom margin</td><td class="dim">—</td>
+      <td><input id="st_bottom_margin" type="number" min="0" max="20" value="${state.style.bottom_margin ?? 2}"> px</td>
+      <td class="dim">—</td><td class="dim">—</td><td class="dim">—</td></tr>`;
     rows += `<tr><td>Grid lines</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td>
       <td><input id="st_border" type="color" value="${c565hex(state.style.border)}"></td>
       <td class="dim">—</td></tr>`;
@@ -714,6 +773,8 @@
     state.style.bg = hex565($('st_bg').value);
     state.style.cur_icon = parseInt($('st_cur_icon').value, 10) || 42;
     state.style.fc_icon = parseInt($('st_fc_icon').value, 10) || 64;
+    const bm = parseInt($('st_bottom_margin').value, 10);
+    state.style.bottom_margin = Number.isFinite(bm) ? clamp(bm, 0, 20) : 2;
     normalizeStyle(state.style);
     localStorage.setItem(LS_STYLE, JSON.stringify(state.style));
     renderAll();

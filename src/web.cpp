@@ -304,6 +304,7 @@ static void fill_style_json(JsonDocument& d, const AltStyle& s) {
   d["bg"] = s.bg;
   d["cur_icon"] = s.cur_icon_size;
   d["fc_icon"] = s.fc_icon_size;
+  d["bottom_margin"] = s.bottom_margin;
 }
 
 static void handle_style_get() {
@@ -344,6 +345,7 @@ static bool apply_style_json(const char* json) {
   next.bg = (uint16_t)(doc["bg"] | (int)next.bg);
   next.cur_icon_size = (uint8_t)(doc["cur_icon"] | (int)next.cur_icon_size);
   next.fc_icon_size = (uint8_t)(doc["fc_icon"] | (int)next.fc_icon_size);
+  next.bottom_margin = (uint8_t)(doc["bottom_margin"] | (int)next.bottom_margin);
   g_style = next;
   style_validate();
   style_save();

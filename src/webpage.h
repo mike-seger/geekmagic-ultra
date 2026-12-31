@@ -102,7 +102,7 @@ Refresh <input id="refresh" type="number" min="5" max="240"> min</div>
 <button class="alt" onclick="downloadStyle()">Download Style JSON</button></div>
 <div class="row"><input id="st_file" type="file" accept=".json,application/json">
 <button class="alt" onclick="uploadStyle()">Upload Style JSON</button></div>
-<div class="note">Fonts come from the stock LittleFS VLW files. Weight is normal or synthetic bold; sizes are cap heights in pixels.</div>
+<div class="note">Fonts come from the stock LittleFS VLW files. Weight is normal or synthetic bold; sizes are cap heights in pixels. The date/weekday line auto-scales to fill the width while keeping their configured size ratio; weekday size also controls the forecast day labels.</div>
 </section>
 </div>
 
@@ -197,8 +197,8 @@ function upload(){
   $('msg').textContent='Uploading '+f.name+' ('+Math.round(f.size/1024)+' KB)...';
   x.send(fd);
 }
-const STYLE_DEFS=[['clock','Clock',20,58,true],['seconds','Seconds',10,28,false],['date','Date',8,15,false],['day','Weekday',8,15,false],['high','High',8,16,false],['low','Low',8,16,false],['curtemp','Current',8,16,false]];
-const STYLE_DEFAULT={clock:{f:0,s:58,w:0,c:0xFFFF},seconds:{f:0,s:24,w:0,c:0x8EDF},date:{f:0,s:13,w:0,c:0x3FED},day:{f:5,s:13,w:0,c:0x3FED},high:{f:0,s:13,w:0,c:0xF527},low:{f:0,s:13,w:0,c:0x8EDF},curtemp:{f:0,s:13,w:0,c:0xFFFF},accent:0xF527,border:0x130E,bg:0,cur_icon:42,fc_icon:64};
+const STYLE_DEFS=[['clock','Clock',20,58,true],['seconds','Seconds',10,28,false],['date','Date',8,20,false],['day','Weekday',8,20,false],['high','High',8,16,false],['low','Low',8,16,false],['curtemp','Current',8,16,false]];
+const STYLE_DEFAULT={clock:{f:0,s:58,w:0,c:0xFFFF},seconds:{f:0,s:24,w:0,c:0x8EDF},date:{f:0,s:20,w:0,c:0x3FED},day:{f:5,s:20,w:0,c:0x3FED},high:{f:0,s:13,w:0,c:0xF527},low:{f:0,s:13,w:0,c:0x8EDF},curtemp:{f:0,s:13,w:0,c:0xFFFF},accent:0xF527,border:0x130E,bg:0,cur_icon:42,fc_icon:64,bottom_margin:2};
 let stStyle=STYLE_DEFAULT;
 function c565hex(c){let r=(c>>11)&31,g=(c>>5)&63,b=c&31;r=(r*255/31)|0;g=(g*255/63)|0;b=(b*255/31)|0;return '#'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('');}
 function hex565(h){const n=parseInt(h.slice(1),16);return ((n>>16&248)<<8)|((n>>8&252)<<3)|((n&255)>>3);}
@@ -211,6 +211,7 @@ function buildStyleRows(fonts){
   }
   rows+=`<tr><td>Current icon</td><td class="dim">—</td><td><input id="st_cur_icon" type="number" min="20" max="48" value="${stStyle.cur_icon||42}"> px</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td></tr>`;
   rows+=`<tr><td>Forecast icon</td><td class="dim">—</td><td><input id="st_fc_icon" type="number" min="24" max="72" value="${stStyle.fc_icon||64}"> px</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td></tr>`;
+  rows+=`<tr><td>Bottom margin</td><td class="dim">—</td><td><input id="st_bottom_margin" type="number" min="0" max="20" value="${stStyle.bottom_margin??2}"> px</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td></tr>`;
   rows+=`<tr><td>Grid lines</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td><td><input id="st_border" type="color" value="${c565hex(stStyle.border)}"></td><td class="dim">—</td></tr>`;
   rows+=`<tr><td>Background</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td><td><input id="st_bg" type="color" value="${c565hex(stStyle.bg)}"></td><td class="dim">—</td></tr>`;
   $('styleRows').innerHTML=`<div class="tablewrap"><table class="styletable"><thead><tr><th>Element</th><th>Font</th><th>Size</th><th>Weight</th><th>Color</th><th>Accent</th></tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -229,7 +230,7 @@ function readStyleForm(){
     d[k]={f:+$('st_'+k+'_f').value,s:+$('st_'+k+'_s').value,w:+$('st_'+k+'_w').value,c:hex565($('st_'+k+'_c').value)};
   }
   d.accent=hex565($('st_accent').value); d.border=hex565($('st_border').value); d.bg=hex565($('st_bg').value);
-  d.cur_icon=+$('st_cur_icon').value; d.fc_icon=+$('st_fc_icon').value;
+  d.cur_icon=+$('st_cur_icon').value; d.fc_icon=+$('st_fc_icon').value; d.bottom_margin=+$('st_bottom_margin').value;
   return d;
 }
 function styleJsonText(d){
@@ -246,7 +247,8 @@ function styleJsonText(d){
   lines.push(`  "border": ${d.border},`);
   lines.push(`  "bg": ${d.bg},`);
   lines.push(`  "cur_icon": ${d.cur_icon},`);
-  lines.push(`  "fc_icon": ${d.fc_icon}`);
+  lines.push(`  "fc_icon": ${d.fc_icon},`);
+  lines.push(`  "bottom_margin": ${d.bottom_margin}`);
   lines.push('}');
   return lines.join('\n');
 }

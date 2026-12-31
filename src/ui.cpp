@@ -13,10 +13,10 @@ static TFT_eSPI tft;
 // Layout (240x240): one outer rounded box with a single 1px grid inside.
 // The top cell hugs the date/time; the four cells below are NOW + 3 forecast days.
 static const int OUTER_X = 4, OUTER_Y = 4, OUTER_W = 232, OUTER_H = 232;
-static const int GRID_BOTTOM = 239;
 static const int GRID_MID_X = OUTER_X + OUTER_W / 2;
-static const int DATE_X = 14, DATE_Y = 8;
-static const int TIME_X = 8, TIME_Y = 28;
+static const int DATE_X = 8, DATE_Y = 8;
+static const int TIME_X = 8;
+static const int DATE_TIME_GAP = 7;
 static const int TOP_TEXT_RIGHT = OUTER_X + OUTER_W - 4;
 
 struct UiLayout {
@@ -31,18 +31,42 @@ struct UiLayout {
   int cell_bottom[2];
 };
 
+struct DateFit {
+  uint8_t day_px;
+  uint8_t date_px;
+  int16_t gap;
+  uint8_t k_day_font, k_day_size, k_day_weight;
+  uint8_t k_date_font, k_date_size, k_date_weight;
+  char k_wd[4];
+  char k_ds[16];
+  bool valid;
+};
+
+static DateFit g_date_fit = {};
+
+static int16_t date_line_height() {
+  int16_t dh = g_date_fit.valid ? g_date_fit.day_px : g_style.el[EL_DAY].size;
+  int16_t dth = g_date_fit.valid ? g_date_fit.date_px : g_style.el[EL_DATE].size;
+  if (dth > dh) dh = dth;
+  return dh;
+}
+
+static int16_t time_y() { return (int16_t)(DATE_Y + date_line_height() + DATE_TIME_GAP); }
+
 static UiLayout get_layout() {
   UiLayout L;
   int clock_h = g_style.el[EL_CLOCK].size;
-  L.top_div_y = TIME_Y + clock_h + 7;
+  L.top_div_y = time_y() + clock_h + 7;
   int date_h = g_style.el[EL_DAY].size > g_style.el[EL_DATE].size ? g_style.el[EL_DAY].size
                                                                    : g_style.el[EL_DATE].size;
   int min_top = DATE_Y + date_h + 2;
   if (L.top_div_y < min_top) L.top_div_y = min_top;
+  int grid_bottom = 239 - (int)g_style.bottom_margin;
+  if (grid_bottom < 24) grid_bottom = 24;
   // Keep the inner grid height odd so both forecast rows have equal height.
-  if (((GRID_BOTTOM - (L.top_div_y + 1) + 1) & 1) == 0) L.top_div_y++;
+  if (((grid_bottom - (L.top_div_y + 1) + 1) & 1) == 0) L.top_div_y++;
   L.grid_y = L.top_div_y + 1;
-  L.grid_bottom = GRID_BOTTOM;
+  L.grid_bottom = grid_bottom;
   L.grid_mid_x = GRID_MID_X;
   L.grid_mid_y = (L.grid_y + L.grid_bottom) / 2;
   L.cell_left[0] = OUTER_X + 1;
@@ -61,7 +85,7 @@ struct UiRect {
 };
 
 static int16_t g_sec_x = 0;
-static int16_t g_sec_top = TIME_Y;
+static int16_t g_sec_top = 0;
 static int16_t g_date_w = 0;
 static UiRect g_time_rect = {0, 0, 0, 0};
 static UiRect g_sec_rect = {0, 0, 0, 0};
@@ -71,6 +95,100 @@ static uint16_t g_icon_row[128];
 static uint16_t g_icon_src[64];
 
 static const char* WD[7] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
+
+static int16_t date_gap_for(uint8_t date_px) {
+  int16_t gap = (int16_t)((date_px * 2) / 5);
+  return gap < 3 ? 3 : gap;
+}
+
+static void date_fit_update(const struct tm& lt) {
+  char wd[4];
+  char ds[16];
+  snprintf(wd, sizeof(wd), "%s", WD[lt.tm_wday]);
+  snprintf(ds, sizeof(ds), "%04d-%02d-%02d", lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday);
+  const ElementStyle& day = g_style.el[EL_DAY];
+  const ElementStyle& date = g_style.el[EL_DATE];
+  if (g_date_fit.valid && g_date_fit.k_day_font == day.font &&
+      g_date_fit.k_day_size == day.size && g_date_fit.k_day_weight == day.weight &&
+      g_date_fit.k_date_font == date.font && g_date_fit.k_date_size == date.size &&
+      g_date_fit.k_date_weight == date.weight && strcmp(g_date_fit.k_wd, wd) == 0 &&
+      strcmp(g_date_fit.k_ds, ds) == 0) {
+    return;
+  }
+
+  DateFit nf = {};
+  nf.valid = true;
+  nf.k_day_font = day.font;
+  nf.k_day_size = day.size;
+  nf.k_day_weight = day.weight;
+  nf.k_date_font = date.font;
+  nf.k_date_size = date.size;
+  nf.k_date_weight = date.weight;
+  snprintf(nf.k_wd, sizeof(nf.k_wd), "%s", wd);
+  snprintf(nf.k_ds, sizeof(nf.k_ds), "%s", ds);
+
+  int day0 = day.size;
+  int date0 = date.size;
+  nf.day_px = (uint8_t)day0;
+  nf.date_px = (uint8_t)date0;
+  nf.gap = date_gap_for(nf.date_px);
+
+  int16_t wd0 = vlw_text_width(day.font, day0, day.weight, wd);
+  int16_t wt0 = vlw_text_width(date.font, date0, date.weight, ds);
+  if (wd0 < 0 || wt0 < 0) {
+    g_date_fit = nf;
+    return;
+  }
+
+  const int target = TOP_TEXT_RIGHT - DATE_X;
+  int base_w = wd0 + date_gap_for((uint8_t)date0) + wt0;
+  int cur_day = day0;
+  int cur_date = date0;
+  if (base_w > 0) {
+    float scale = (float)target / (float)base_w;
+    cur_day = (int)lroundf(day0 * scale);
+    cur_date = (int)lroundf(date0 * scale);
+    if (cur_day < 1) cur_day = 1;
+    if (cur_date < 1) cur_date = 1;
+  }
+
+  int best_day = 0, best_date = 0, best_w = -1;
+  for (int iter = 0; iter < 5; iter++) {
+    int16_t dw = vlw_text_width(day.font, (uint8_t)cur_day, day.weight, wd);
+    int16_t tw = vlw_text_width(date.font, (uint8_t)cur_date, date.weight, ds);
+    if (dw < 0 || tw < 0) break;
+    int gap = date_gap_for((uint8_t)cur_date);
+    int width = dw + gap + tw;
+    if (width <= target && width > best_w) {
+      best_w = width;
+      best_day = cur_day;
+      best_date = cur_date;
+    }
+    if (width == target) break;
+    float ratio = (float)target / (float)width;
+    int next_day = (int)lroundf(cur_day * ratio);
+    int next_date = (int)lroundf(cur_date * ratio);
+    if (next_day < 1) next_day = 1;
+    if (next_date < 1) next_date = 1;
+    if (next_day == cur_day && next_date == cur_date) {
+      if (width > target) {
+        if (cur_day >= cur_date) next_day = cur_day > 1 ? cur_day - 1 : cur_day;
+        else next_date = cur_date > 1 ? cur_date - 1 : cur_date;
+      } else {
+        break;
+      }
+      if (next_day == cur_day && next_date == cur_date) break;
+    }
+    cur_day = next_day;
+    cur_date = next_date;
+  }
+  if (best_w >= 0) {
+    nf.day_px = (uint8_t)best_day;
+    nf.date_px = (uint8_t)best_date;
+    nf.gap = date_gap_for(nf.date_px);
+  }
+  g_date_fit = nf;
+}
 
 static uint16_t blend565(uint16_t fg, uint16_t bg, uint8_t a) {
   uint32_t rxb = bg & 0xF81F;
@@ -161,6 +279,14 @@ static int16_t styled_width(uint8_t el, const char* str) {
 static int16_t styled_draw(uint8_t el, int16_t x, int16_t y_top, const char* str, uint16_t color) {
   const ElementStyle& s = g_style.el[el];
   int16_t w = vlw_draw_text(tft, s.font, s.size, s.weight, x, y_top, str, color, g_style.bg);
+  if (w < 0) return draw_text(fallback_font(el), x, y_top, str, color);
+  return x + w;
+}
+
+static int16_t styled_draw_px(uint8_t el, uint8_t px, int16_t x, int16_t y_top, const char* str,
+                              uint16_t color) {
+  const ElementStyle& s = g_style.el[el];
+  int16_t w = vlw_draw_text(tft, s.font, px, s.weight, x, y_top, str, color, g_style.bg);
   if (w < 0) return draw_text(fallback_font(el), x, y_top, str, color);
   return x + w;
 }
@@ -256,8 +382,11 @@ void ui_show_message(const char* l1, const char* l2, const char* l3) {
   }
 }
 
-void ui_draw_date(const struct tm& lt) {
-  if (!g_ui_ready) return;
+bool ui_draw_date(const struct tm& lt) {
+  if (!g_ui_ready) return false;
+  int16_t old_h = date_line_height();
+  date_fit_update(lt);
+  int16_t new_h = date_line_height();
   char wdbuf[4];
   char datebuf[16];
   snprintf(wdbuf, sizeof(wdbuf), "%s", WD[lt.tm_wday]);
@@ -265,18 +394,21 @@ void ui_draw_date(const struct tm& lt) {
            lt.tm_mday);
   const ElementStyle& day = g_style.el[EL_DAY];
   const ElementStyle& date = g_style.el[EL_DATE];
-  int16_t maxh = day.size > date.size ? day.size : date.size;
-  int16_t top_day = DATE_Y + (maxh - day.size);
-  int16_t top_date = DATE_Y + (maxh - date.size);
-  int16_t gap = (int16_t)((date.size * 2) / 5);
-  if (gap < 3) gap = 3;
-  int16_t day_end = styled_draw(EL_DAY, DATE_X, top_day, wdbuf, day.color);
+  uint8_t day_px = g_date_fit.day_px;
+  uint8_t date_px = g_date_fit.date_px;
+  int16_t maxh = day_px > date_px ? day_px : date_px;
+  int16_t top_day = DATE_Y + (maxh - day_px);
+  int16_t top_date = DATE_Y + (maxh - date_px);
+  int16_t gap = g_date_fit.gap;
+  int16_t day_end = styled_draw_px(EL_DAY, day_px, DATE_X, top_day, wdbuf, day.color);
   int16_t date_x = day_end + gap;
-  int16_t date_end = styled_draw(EL_DATE, date_x, top_date, datebuf, date.color);
+  int16_t date_end = styled_draw_px(EL_DATE, date_px, date_x, top_date, datebuf, date.color);
   if (gap > 0) tft.fillRect(day_end, DATE_Y, gap, maxh, g_style.bg);
   int16_t new_w = date_end - DATE_X;
-  if (g_date_w > new_w) tft.fillRect(DATE_X + new_w, DATE_Y, g_date_w - new_w, maxh, g_style.bg);
+  int16_t clear_h = old_h > maxh ? old_h : maxh;
+  if (g_date_w > new_w) tft.fillRect(DATE_X + new_w, DATE_Y, g_date_w - new_w, clear_h, g_style.bg);
   g_date_w = new_w;
+  return new_h != old_h;
 }
 
 static bool rects_overlap(const UiRect& a, const UiRect& b) {
@@ -348,13 +480,14 @@ void ui_draw_time(int hour, int minute, int second) {
   const ElementStyle& c = g_style.el[EL_CLOCK];
   const ElementStyle& sec = g_style.el[EL_SECONDS];
 
-  int16_t x = styled_draw(EL_CLOCK, TIME_X, TIME_Y, hbuf, c.color);
-  x = styled_draw(EL_CLOCK, x, TIME_Y, ":", g_style.clock_accent);
-  x = styled_draw(EL_CLOCK, x, TIME_Y, mbuf, g_style.clock_accent);
-  UiRect new_time = {TIME_X, TIME_Y, (int16_t)(x - TIME_X), (int16_t)c.size};
+  int16_t ty = time_y();
+  int16_t x = styled_draw(EL_CLOCK, TIME_X, ty, hbuf, c.color);
+  x = styled_draw(EL_CLOCK, x, ty, ":", g_style.clock_accent);
+  x = styled_draw(EL_CLOCK, x, ty, mbuf, g_style.clock_accent);
+  UiRect new_time = {TIME_X, ty, (int16_t)(x - TIME_X), (int16_t)c.size};
 
   g_sec_x = x + 3;
-  g_sec_top = TIME_Y + (int16_t)c.size - (int16_t)sec.size;
+  g_sec_top = ty + (int16_t)c.size - (int16_t)sec.size;
   if (g_sec_top < 0) g_sec_top = 0;
   UiRect new_sec = draw_seconds_now(second);
   clear_old_rect(g_time_rect, new_time, new_sec);
@@ -430,17 +563,18 @@ static void draw_high_low(const WeatherData& w, int i, const UiLayout& L) {
 
 void ui_draw_full(const struct tm& lt, const WeatherData& w) {
   if (!g_ui_ready) return;
+  date_fit_update(lt);
   UiLayout L = get_layout();
   tft.fillScreen(g_style.bg);
 
   tft.drawFastHLine(0, L.top_div_y, 240, g_style.border);
-  tft.drawFastVLine(L.grid_mid_x, L.grid_y, 240 - L.grid_y, g_style.border);
+  tft.drawFastVLine(L.grid_mid_x, L.grid_y, L.grid_bottom - L.grid_y + 1, g_style.border);
   tft.drawFastHLine(0, L.grid_mid_y, 240, g_style.border);
 
   g_date_w = 0;
   g_time_rect = {0, 0, 0, 0};
   g_sec_rect = {0, 0, 0, 0};
-  ui_draw_date(lt);
+  (void)ui_draw_date(lt);
 
   int16_t text_col_w = calc_text_col_w(w);
   for (int i = 0; i < 4; i++) draw_cell_icon(w, i, L, text_col_w);
