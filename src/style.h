@@ -5,6 +5,7 @@ enum StyleElement {
   EL_CLOCK = 0,
   EL_SECONDS,
   EL_DATE,
+  EL_DATE_DAY,
   EL_DAY,
   EL_HIGH,
   EL_LOW,
@@ -36,3 +37,9 @@ void style_get_defaults(AltStyle& out);
 void style_validate();
 void style_load();
 bool style_save();
+
+uint8_t style_theme_count();
+const char* style_theme_name_at(uint8_t index);
+const char* style_theme_name();
+bool style_apply_theme(const char* name);
+void style_clear_theme();

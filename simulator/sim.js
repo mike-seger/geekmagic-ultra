@@ -18,40 +18,48 @@
   const REF0 = {
     DX60: 43, DD120: 77, Alibaba20: 14, apps: 21,
     AutomateRegular: 43, AutomateLight: 43, AutomataRegular: 43, AutomataLight: 43,
+    Digital7Mono: 43,
   };
 
   const STYLE_DEFS = [
     { key: 'clock', label: 'Clock', min: 20, max: 58, accent: true },
-    { key: 'seconds', label: 'Seconds', min: 10, max: 28 },
+    { key: 'seconds', label: 'Seconds', min: 10, max: 58 },
     { key: 'date', label: 'Date', min: 8, max: 20 },
+    { key: 'date_day', label: 'Date Weekday', min: 8, max: 20 },
     { key: 'day', label: 'Weekday', min: 8, max: 20 },
     { key: 'high', label: 'High', min: 8, max: 16 },
     { key: 'low', label: 'Low', min: 8, max: 16 },
     { key: 'curtemp', label: 'Current', min: 8, max: 16 },
   ];
-  const STYLE_DEFAULT = {
-    clock:   { "f": 4, "s": 52, "w": 0, "c": 63488 },
-    seconds: { "f": 4, "s": 42, "w": 0, "c": 59423 },
-    date:    { "f": 6, "s": 15, "w": 0, "c": 65504 },
-    day:     { "f": 6, "s": 15, "w": 0, "c": 65504 },
-    high:    { "f": 4, "s": 16, "w": 0, "c": 62759 },
-    low:     { "f": 4, "s": 16, "w": 0, "c": 36575 },
-    curtemp: { "f": 4, "s": 15, "w": 0, "c": 65535 },
-    accent: 2016,
-    border: 4878,
-    bg: 0,
-    cur_icon: 48,
-    fc_icon: 50,
-    bottom_margin: 2
-  };
+  const THEMES = SIM_ASSETS.themes || [];
+  const STYLE_DEFAULT = THEMES.length
+    ? JSON.parse(JSON.stringify(THEMES[0].style))
+    : {
+      clock:   { "f": 4, "s": 52, "w": 0, "c": 63488 },
+      seconds: { "f": 4, "s": 42, "w": 0, "c": 59423 },
+      date:    { "f": 6, "s": 15, "w": 0, "c": 65504 },
+      date_day: { "f": 6, "s": 15, "w": 0, "c": 65504 },
+      day:     { "f": 6, "s": 15, "w": 0, "c": 65504 },
+      high:    { "f": 4, "s": 16, "w": 0, "c": 62759 },
+      low:     { "f": 4, "s": 16, "w": 0, "c": 36575 },
+      curtemp: { "f": 4, "s": 15, "w": 0, "c": 65535 },
+      accent: 2016,
+      border: 4878,
+      bg: 0,
+      cur_icon: 48,
+      fc_icon: 50,
+      bottom_margin: 2
+    };
   const EL_MIN = Object.fromEntries(STYLE_DEFS.map(d => [d.key, d.min]));
   const EL_MAX = Object.fromEntries(STYLE_DEFS.map(d => [d.key, d.max]));
 
   const LS_STYLE = 'smalltv-alt-style-v1';
+  const LS_THEME = 'smalltv-alt-theme-v1';
   const LS_SETTINGS = 'smalltv-alt-sim-v1';
 
   const state = {
     style: clone(STYLE_DEFAULT),
+    theme: THEMES.length ? THEMES[0].name : '',
     settings: {
       ssid: 'planetfuse', pass: '', city: 'Zürich', lat: 47.3769, lon: 8.5417,
       unit: 0, refresh: 20, brt: 80, nen: 0, nstart: 22, nend: 7, nb2: 10,
@@ -71,7 +79,7 @@
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
   function styleJsonText(st) {
-    const keys = ['clock', 'seconds', 'date', 'day', 'high', 'low', 'curtemp'];
+    const keys = ['clock', 'seconds', 'date', 'date_day', 'day', 'high', 'low', 'curtemp'];
     const quoted = keys.map(k => JSON.stringify(k));
     const maxLen = Math.max(...quoted.map(k => k.length));
     const lines = ['{'];
@@ -374,6 +382,53 @@
     return width;
   }
 
+  function dateDashShift(fontId, size, weight, str, dashIndex) {
+    if (fontId !== FONT_ID.Digital7Mono) return 0;
+    const primary = getFont(fontId);
+    const fallback = fontId === FONT_ID.Alibaba20 ? null : getFont(FONT_ID.Alibaba20);
+    let dash = primary.glyphs.get(45);
+    let dashFid = fontId;
+    if (!dash && fallback) { dash = fallback.glyphs.get(45); dashFid = FONT_ID.Alibaba20; }
+    const nextU = str.codePointAt(dashIndex + 1);
+    let next = primary.glyphs.get(nextU);
+    let nextFid = fontId;
+    if (!next && fallback) { next = fallback.glyphs.get(nextU); nextFid = FONT_ID.Alibaba20; }
+    if (!dash || !next) return 0;
+    const dref = REF0[FONT_BY_ID[dashFid] || FONT_ORDER[0]];
+    const nref = REF0[FONT_BY_ID[nextFid] || FONT_ORDER[0]];
+    const dsfp = Math.floor((size * 256 + Math.floor(dref / 2)) / dref);
+    const nsfp = Math.floor((size * 256 + Math.floor(nref / 2)) / nref);
+    const adv = Math.max(1, (dash.adv * dsfp + 128) >> 8);
+    const dashRight = Math.trunc(((dash.dx + dash.gw) * dsfp + 128) / 256);
+    const nextLeft = Math.trunc((next.dx * nsfp + 128) / 256);
+    const rightPad = Math.max(0, adv - dashRight) + (weight ? 1 : 0);
+    const freeGap = adv + nextLeft - dashRight;
+    const maxShift = Math.floor((adv * 7 + 5) / 10);
+    const allow = Math.max(0, freeGap - rightPad);
+    return Math.min(maxShift, allow);
+  }
+
+  function renderStyledDate(draw, fontId, size, weight, x, yTop, str, color, bg) {
+    if (!str) return 0;
+    const dashIndex = str.indexOf('-');
+    if (fontId === FONT_ID.Digital7Mono && dashIndex >= 0 && dashIndex < str.length - 1) {
+      const shift = dateDashShift(fontId, size, weight, str, dashIndex);
+      if (shift > 0) {
+        const pre = str.slice(0, dashIndex + 1);
+        const suffix = str.slice(dashIndex + 1);
+        const preAdv = renderStyled(false, fontId, size, 0, 0, 0, pre, 0, 0);
+        const sufW = renderStyled(false, fontId, size, weight, 0, 0, suffix, 0, 0);
+        if (preAdv < 0 || sufW < 0) return renderStyled(draw, fontId, size, weight, x, yTop, str, color, bg);
+        if (draw) {
+          renderStyled(true, fontId, size, weight, x + preAdv - shift, yTop, suffix, color, bg);
+          renderStyled(true, fontId, size, weight, x, yTop, pre, color, bg);
+        }
+        return preAdv - shift + sufW;
+      }
+    }
+    return renderStyled(draw, fontId, size, weight, x, yTop, str, color, bg);
+  }
+
   // ---------------------------------------------------------------- UI render
 
   const OUTER_X = 4, OUTER_Y = 4, OUTER_W = 232, OUTER_H = 232;
@@ -387,10 +442,11 @@
 
   function fitDateLine(daySt, dateSt, wd, ds) {
     const target = TOP_TEXT_RIGHT - DATE_X;
-    const measure = (fontId, px, weight, text) =>
-      renderStyled(false, fontId, px, weight, 0, 0, text, 0, 0);
-    const day0 = measure(daySt.f, daySt.s, daySt.w, wd);
-    const date0 = measure(dateSt.f, dateSt.s, dateSt.w, ds);
+    const measure = (fontId, px, weight, text, date) =>
+      date ? renderStyledDate(false, fontId, px, weight, 0, 0, text, 0, 0)
+        : renderStyled(false, fontId, px, weight, 0, 0, text, 0, 0);
+    const day0 = measure(daySt.f, daySt.s, daySt.w, wd, false);
+    const date0 = measure(dateSt.f, dateSt.s, dateSt.w, ds, true);
     const fallback = () => ({
       dayPx: daySt.s,
       datePx: dateSt.s,
@@ -404,8 +460,8 @@
     let curDate = Math.max(1, Math.round(dateSt.s * scale));
     let best = null;
     for (let iter = 0; iter < 5; iter++) {
-      const dw = measure(daySt.f, curDay, daySt.w, wd);
-      const tw = measure(dateSt.f, curDate, dateSt.w, ds);
+      const dw = measure(daySt.f, curDay, daySt.w, wd, false);
+      const tw = measure(dateSt.f, curDate, dateSt.w, ds, true);
       if (!dw || !tw) break;
       const gap = dateGap(curDate);
       const width = dw + gap + tw;
@@ -499,7 +555,7 @@
     const st = state.style;
     const bg = st.bg;
     const t = localParts();
-    const daySt = st.day, dateSt = st.date, clockSt = st.clock, secSt = st.seconds;
+    const daySt = st.date_day || st.day, dateSt = st.date, clockSt = st.clock, secSt = st.seconds;
     const wd = WD[t.wday];
     const ds = `${String(t.year).padStart(4, '0')}-${String(t.month).padStart(2, '0')}-${String(t.day).padStart(2, '0')}`;
     const df = fitDateLine(daySt, dateSt, wd, ds);
@@ -514,12 +570,12 @@
     const topDay = DATE_Y + (maxh - df.dayPx);
     const topDate = DATE_Y + (maxh - df.datePx);
     const dayW = renderStyled(false, daySt.f, df.dayPx, daySt.w, 0, 0, wd, 0, bg);
-    const dateW = renderStyled(false, dateSt.f, df.datePx, dateSt.w, 0, 0, ds, 0, bg);
+    const dateW = renderStyledDate(false, dateSt.f, df.datePx, dateSt.w, 0, 0, ds, 0, bg);
     const lineW = dayW + df.gap + dateW;
     const target = TOP_TEXT_RIGHT - DATE_X;
     const startX = DATE_X + Math.max(0, Math.floor((target - lineW) / 2));
     let x = startX + renderStyled(true, daySt.f, df.dayPx, daySt.w, startX, topDay, wd, dateSt.c, bg);
-    renderStyled(true, dateSt.f, df.datePx, dateSt.w, x + df.gap, topDate, ds, dateSt.c, bg);
+    renderStyledDate(true, dateSt.f, df.datePx, dateSt.w, x + df.gap, topDate, ds, dateSt.c, bg);
 
     const weather = state.weather;
     const labelFor = i => i === 0 ? 'NOW' : WD[weather.days[i].wday];
@@ -754,6 +810,29 @@
 
   // ---------------------------------------------------------------- style controls
 
+  function buildThemeOptions() {
+    const sel = $('themeSel');
+    if (!sel) return;
+    sel.innerHTML = '<option value="">Custom</option>' +
+      THEMES.map(t => `<option value="${t.name}">${t.name}</option>`).join('');
+    sel.value = THEMES.some(t => t.name === state.theme) ? state.theme : '';
+  }
+
+  function applyTheme() {
+    const name = $('themeSel').value;
+    if (!name) return;
+    const theme = THEMES.find(t => t.name === name);
+    if (!theme) return;
+    state.style = normalizeStyle(JSON.parse(JSON.stringify(theme.style)));
+    state.theme = name;
+    localStorage.setItem(LS_STYLE, JSON.stringify(state.style));
+    localStorage.setItem(LS_THEME, name);
+    buildStyleControls();
+    buildThemeOptions();
+    $('styleMsg').textContent = 'Theme applied: ' + name;
+    renderAll();
+  }
+
   function buildStyleControls() {
     const fonts = FONT_ORDER;
     let rows = '';
@@ -816,14 +895,22 @@
     state.style.bottom_margin = Number.isFinite(bm) ? clamp(bm, 0, 20) : 2;
     normalizeStyle(state.style);
     localStorage.setItem(LS_STYLE, JSON.stringify(state.style));
+    state.theme = '';
+    localStorage.removeItem(LS_THEME);
+    const themeSel = $('themeSel');
+    if (themeSel) themeSel.value = '';
     renderAll();
   }
 
   function resetStyle() {
     state.style = clone(STYLE_DEFAULT);
+    state.theme = THEMES.length ? THEMES[0].name : '';
     normalizeStyle(state.style);
     buildStyleControls();
+    buildThemeOptions();
     localStorage.setItem(LS_STYLE, JSON.stringify(state.style));
+    if (state.theme) localStorage.setItem(LS_THEME, state.theme);
+    else localStorage.removeItem(LS_THEME);
     $('styleMsg').textContent = 'Defaults restored';
     renderAll();
   }
@@ -856,8 +943,11 @@
     try {
       const data = JSON.parse(await f.text());
       state.style = normalizeStyle(data);
+      state.theme = '';
       localStorage.setItem(LS_STYLE, JSON.stringify(state.style));
+      localStorage.removeItem(LS_THEME);
       buildStyleControls();
+      buildThemeOptions();
       $('styleMsg').textContent = 'Style loaded from ' + f.name;
       renderAll();
     } catch (e) {
@@ -931,8 +1021,14 @@
   function loadSaved() {
     try {
       const st = JSON.parse(localStorage.getItem(LS_STYLE) || 'null');
-      if (st) state.style = normalizeStyle(st);
-    } catch (e) { state.style = clone(STYLE_DEFAULT); }
+      if (st) {
+        state.style = normalizeStyle(st);
+        const th = localStorage.getItem(LS_THEME) || '';
+        state.theme = THEMES.some(t => t.name === th) ? th : '';
+      } else {
+        state.theme = THEMES.length ? THEMES[0].name : '';
+      }
+    } catch (e) { state.style = clone(STYLE_DEFAULT); state.theme = ''; }
     try {
       const s = JSON.parse(localStorage.getItem(LS_SETTINGS) || 'null');
       if (s) Object.assign(state.settings, s);
@@ -1125,7 +1221,7 @@
   // Inline HTML handlers resolve against window.
   Object.assign(window, {
     showTab, scanWifi, saveWifi, enterApMode, searchCity, fetchWeather, useSampleWeather,
-    onTimeInput, resetStyle, copyStyleJson, downloadStyle, loadStyleFile, uploadStyleToDevice,
+    onTimeInput, resetStyle, applyTheme, copyStyleJson, downloadStyle, loadStyleFile, uploadStyleToDevice,
     simulateUpload, rebootDevice,
   });
 
@@ -1135,6 +1231,7 @@
     normalizeStyle(state.style);
     initTabsAndControls();
     buildStyleControls();
+    buildThemeOptions();
     updateBanner();
     renderAll();
     setInterval(() => renderAll(), 1000);

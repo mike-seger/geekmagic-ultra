@@ -321,7 +321,11 @@ AUTOMATA_FONTS = [
      "synth_colon": {"dot_d": 5.0, "top_c": 28.0, "bottom_c": 9.0, "adv": 22}},
 ]
 AUTOMATA_COLON_WIDTH_CROP = 0.4
-EMBEDDED_FONTS = AUTOMATE_FONTS + AUTOMATA_FONTS
+DIGITAL7_FONTS = [
+    {"var": "digital7_mono", "name": "Digital7Mono", "file": "digital-7 (mono).ttf",
+     "allow_missing": True, "colon_width_scale": 0.3},
+]
+EMBEDDED_FONTS = AUTOMATE_FONTS + AUTOMATA_FONTS + DIGITAL7_FONTS
 
 
 def load_embedded_font(cfg: dict):
@@ -343,6 +347,12 @@ def load_embedded_font(cfg: dict):
         colon["u"] = ord(":")
         font["glyphs"].append(colon)
         font["glyphs"].sort(key=lambda g: g["u"])
+    colon_scale = cfg.get("colon_width_scale", 0)
+    if colon_scale > 0:
+        for g in font["glyphs"]:
+            if g["u"] == ord(":"):
+                g["adv"] = max(g["gw"], round(g["adv"] * colon_scale))
+                g["dx"] = max(0, (g["adv"] - g["gw"]) // 2)
     for g in font["glyphs"]:
         quantize_glyph_alpha4(g)
     return font

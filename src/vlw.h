@@ -12,9 +12,10 @@ enum StockFontId {
   STOCK_AUTOMATE_LIGHT = 8,
   STOCK_AUTOMATA_REGULAR = 9,
   STOCK_AUTOMATA_LIGHT = 10,
+  STOCK_DIGITAL7_MONO = 11,
 };
 
-constexpr uint8_t STOCK_FONT_COUNT = 8;
+constexpr uint8_t STOCK_FONT_COUNT = 9;
 
 uint8_t vlw_font_count();
 uint8_t vlw_font_id_at(uint8_t index);
@@ -27,3 +28,9 @@ int8_t vlw_font_id(const char* name);
 int16_t vlw_text_width(uint8_t font, uint8_t size, uint8_t weight, const char* str);
 int16_t vlw_draw_text(TFT_eSPI& tft, uint8_t font, uint8_t size, uint8_t weight, int16_t x,
                       int16_t y_top, const char* str, uint16_t color, uint16_t bg);
+
+// Date strings: in Digital7Mono, the MM-DD after the first '-' shifts left by 70% of a
+// digit advance (clamped so the first month digit stays clear of the dash).
+int16_t vlw_text_width_date(uint8_t font, uint8_t size, uint8_t weight, const char* str);
+int16_t vlw_draw_text_date(TFT_eSPI& tft, uint8_t font, uint8_t size, uint8_t weight, int16_t x,
+                           int16_t y_top, const char* str, uint16_t color, uint16_t bg);

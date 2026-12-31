@@ -19,6 +19,7 @@ static const StockFontInfo FONTS[STOCK_FONT_COUNT] = {
     {"AutomateLight", 43, STOCK_AUTOMATE_LIGHT},
     {"AutomataRegular", 43, STOCK_AUTOMATA_REGULAR},
     {"AutomataLight", 43, STOCK_AUTOMATA_LIGHT},
+    {"Digital7Mono", 43, STOCK_DIGITAL7_MONO},
 };
 
 static const StockFontInfo* font_info(uint8_t id) {
@@ -79,6 +80,8 @@ static const EmbeddedFont* embedded_font(uint8_t fid) {
       return &automata_regular_font;
     case STOCK_AUTOMATA_LIGHT:
       return &automata_light_font;
+    case STOCK_DIGITAL7_MONO:
+      return &digital7_mono_font;
     default:
       return nullptr;
   }
@@ -394,4 +397,82 @@ int16_t vlw_text_width(uint8_t font, uint8_t size, uint8_t weight, const char* s
 int16_t vlw_draw_text(TFT_eSPI& tft, uint8_t font, uint8_t size, uint8_t weight, int16_t x,
                       int16_t y_top, const char* str, uint16_t color, uint16_t bg) {
   return render_styled(&tft, font, size, weight, x, y_top, str, color, bg, true);
+}
+
+static int16_t date_dash_shift(uint8_t font, uint8_t size, uint8_t weight, const char* str) {
+  if (font != STOCK_DIGITAL7_MONO || !str) return 0;
+  const char* dash = strchr(str, '-');
+  if (!dash || !dash[1]) return 0;
+  const char* nextp = dash + 1;
+  uint16_t chars[2] = {(uint16_t)'-', decode_utf8(nextp)};
+  GlyphInfo g[2] = {};
+  FontHandle fp, ff;
+  if (!open_font(font, fp)) return 0;
+  collect_glyphs(fp, font, chars, g, 2);
+  bool has_ff = false;
+  if ((!g[0].found || !g[1].found) && font != STOCK_ALIBABA20) {
+    if (open_font(STOCK_ALIBABA20, ff)) {
+      has_ff = true;
+      collect_glyphs(ff, STOCK_ALIBABA20, chars, g, 2);
+    }
+  }
+  int16_t shift = 0;
+  if (g[0].found && g[1].found) {
+    const StockFontInfo* d_info = font_info(g[0].fid);
+    const StockFontInfo* n_info = font_info(g[1].fid);
+    uint16_t d_ref = d_info ? d_info->ref0_height : FONTS[0].ref0_height;
+    uint16_t n_ref = n_info ? n_info->ref0_height : FONTS[0].ref0_height;
+    int32_t dsfp = ((int32_t)size * 256 + d_ref / 2) / d_ref;
+    int32_t nsfp = ((int32_t)size * 256 + n_ref / 2) / n_ref;
+    int32_t adv = ((int32_t)g[0].adv * dsfp + 128) >> 8;
+    if (adv < 1) adv = 1;
+    int32_t dash_right = ((int32_t)(g[0].dx + g[0].gw) * dsfp + 128) >> 8;
+    int32_t next_left = ((int32_t)g[1].dx * nsfp + 128) >> 8;
+    int32_t right_pad = adv - dash_right;
+    if (right_pad < 0) right_pad = 0;
+    right_pad += weight ? 1 : 0;
+    int32_t free_gap = adv + next_left - dash_right;
+    int32_t max_shift = (adv * 7 + 5) / 10;
+    int32_t allow = free_gap - right_pad;
+    if (allow < 0) allow = 0;
+    shift = (int16_t)(max_shift < allow ? max_shift : allow);
+  }
+  close_font(fp);
+  if (has_ff) close_font(ff);
+  return shift;
+}
+
+static int16_t render_date_styled(TFT_eSPI* tft, uint8_t font, uint8_t size, uint8_t weight,
+                                  int16_t x, int16_t y_top, const char* str, uint16_t color,
+                                  uint16_t bg, bool draw) {
+  int16_t shift = date_dash_shift(font, size, weight, str);
+  const char* dash = str ? strchr(str, '-') : nullptr;
+  if (shift <= 0 || !dash) return render_styled(tft, font, size, weight, x, y_top, str, color, bg, draw);
+  size_t pre_len = (size_t)(dash - str) + 1;
+  char pre[16];
+  char suffix[16];
+  size_t suf_len = strlen(dash + 1);
+  if (pre_len >= sizeof(pre) || suf_len >= sizeof(suffix) || suf_len == 0) {
+    return render_styled(tft, font, size, weight, x, y_top, str, color, bg, draw);
+  }
+  memcpy(pre, str, pre_len);
+  pre[pre_len] = 0;
+  memcpy(suffix, dash + 1, suf_len + 1);
+  int16_t pre_adv = render_styled(nullptr, font, size, 0, 0, 0, pre, 0, 0, false);
+  int16_t suf_w = render_styled(nullptr, font, size, weight, 0, 0, suffix, 0, 0, false);
+  if (pre_adv < 0 || suf_w < 0) return render_styled(tft, font, size, weight, x, y_top, str, color, bg, draw);
+  if (draw) {
+    render_styled(tft, font, size, weight, (int16_t)(x + pre_adv - shift), y_top, suffix, color, bg, true);
+    render_styled(tft, font, size, weight, x, y_top, pre, color, bg, true);
+  }
+  return (int16_t)(pre_adv - shift + suf_w);
+}
+
+int16_t vlw_text_width_date(uint8_t font, uint8_t size, uint8_t weight, const char* str) {
+  return render_date_styled(nullptr, font, size, weight, 0, 0, str, 0, 0, false);
+}
+
+int16_t vlw_draw_text_date(TFT_eSPI& tft, uint8_t font, uint8_t size, uint8_t weight, int16_t x,
+                           int16_t y_top, const char* str, uint16_t color, uint16_t bg) {
+  return render_date_styled(&tft, font, size, weight, x, y_top, str, color, bg, true);
 }

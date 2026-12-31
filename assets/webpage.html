@@ -93,13 +93,14 @@ Refresh <input id="refresh" type="number" min="5" max="240"> min</div>
 
 <div id="tab-style" class="tabpanel">
 <section><h2>Style</h2>
+<div class="row">Theme <select id="themeSel" onchange="applyTheme()"></select></div>
 <div id="styleRows"></div>
 <div class="row"><button onclick="saveStyle()">Apply Style</button>
 <button class="alt" onclick="resetStyle()">Reset defaults</button>
 <button class="alt" onclick="downloadStyle()">Download Style JSON</button></div>
 <div class="row"><input id="st_file" type="file" accept=".json,application/json">
 <button class="alt" onclick="uploadStyle()">Upload Style JSON</button></div>
-<div class="note">Fonts come from the stock LittleFS VLW files. Weight is normal or synthetic bold; sizes are cap heights in pixels. The date/weekday line auto-scales to fill the width while keeping their configured size ratio; weekday size also controls the forecast day labels.</div>
+<div class="note">Themes are baked in and selected by file basename. Fonts include the stock LittleFS VLW files plus embedded Automate/Automata/Digital7Mono. Weight is normal or synthetic bold; sizes are cap heights in pixels. The date/weekday line auto-scales to fill the width while keeping their configured size ratio; weekday size also controls the forecast day labels.</div>
 </section>
 </div>
 
@@ -194,8 +195,8 @@ function upload(){
   $('msg').textContent='Uploading '+f.name+' ('+Math.round(f.size/1024)+' KB)...';
   x.send(fd);
 }
-const STYLE_DEFS=[['clock','Clock',20,58,true],['seconds','Seconds',10,28,false],['date','Date',8,20,false],['day','Weekday',8,20,false],['high','High',8,16,false],['low','Low',8,16,false],['curtemp','Current',8,16,false]];
-const STYLE_DEFAULT={clock:{f:0,s:58,w:0,c:0xFFFF},seconds:{f:0,s:24,w:0,c:0x8EDF},date:{f:0,s:20,w:0,c:0x3FED},day:{f:6,s:20,w:0,c:0x3FED},high:{f:0,s:13,w:0,c:0xF527},low:{f:0,s:13,w:0,c:0x8EDF},curtemp:{f:0,s:13,w:0,c:0xFFFF},accent:0xF527,border:0x130E,bg:0,cur_icon:42,fc_icon:64,bottom_margin:2};
+const STYLE_DEFS=[['clock','Clock',20,58,true],['seconds','Seconds',10,58,false],['date','Date',8,20,false],['date_day','Date Weekday',8,20,false],['day','Weekday',8,20,false],['high','High',8,16,false],['low','Low',8,16,false],['curtemp','Current',8,16,false]];
+const STYLE_DEFAULT={clock:{f:0,s:58,w:0,c:0xFFFF},seconds:{f:0,s:24,w:0,c:0x8EDF},date:{f:0,s:20,w:0,c:0x3FED},date_day:{f:6,s:20,w:0,c:0x3FED},day:{f:6,s:20,w:0,c:0x3FED},high:{f:0,s:13,w:0,c:0xF527},low:{f:0,s:13,w:0,c:0x8EDF},curtemp:{f:0,s:13,w:0,c:0xFFFF},accent:0xF527,border:0x130E,bg:0,cur_icon:42,fc_icon:64,bottom_margin:2};
 let stStyle=STYLE_DEFAULT;
 function c565hex(c){let r=(c>>11)&31,g=(c>>5)&63,b=c&31;r=(r*255/31)|0;g=(g*255/63)|0;b=(b*255/31)|0;return '#'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('');}
 function hex565(h){const n=parseInt(h.slice(1),16);return ((n>>16&248)<<8)|((n>>8&252)<<3)|((n&255)>>3);}
@@ -216,11 +217,29 @@ function buildStyleRows(fonts,ids){
   $('st_border').value=c565hex(stStyle.border);
   $('st_bg').value=c565hex(stStyle.bg);
 }
+let stThemes=[];
+function buildThemeOptions(names,current){
+  stThemes=(names&&names.length)?names:stThemes;
+  const sel=$('themeSel');
+  sel.innerHTML='<option value="">Custom</option>'+stThemes.map(n=>`<option value="${n}">${n}</option>`).join('');
+  sel.value=(current&&stThemes.includes(current))?current:'';
+}
+async function applyTheme(){
+  const name=$('themeSel').value;
+  if(!name) return;
+  try{
+    const r=await fetch('/api/theme?name='+encodeURIComponent(name),{method:'POST'});
+    const t=await r.text();
+    $('st').textContent=(r.ok?'Theme applied: ':'Theme failed: ')+t;
+    if(r.ok) await loadStyle();
+  }catch(e){ $('st').textContent='Theme failed'; }
+}
 async function loadStyle(){
   try{
     const r=await fetch('/api/style'); const d=await r.json();
     stStyle=d; buildStyleRows(d.fonts||STYLE_FONTS, d.font_ids||STYLE_FONT_IDS);
-  }catch(e){ buildStyleRows(STYLE_FONTS, STYLE_FONT_IDS); }
+    buildThemeOptions(d.themes||[], d.theme||'');
+  }catch(e){ buildStyleRows(STYLE_FONTS, STYLE_FONT_IDS); buildThemeOptions([], ''); }
 }
 function readStyleForm(){
   const d={};
@@ -232,7 +251,7 @@ function readStyleForm(){
   return d;
 }
 function styleJsonText(d){
-  const keys=['clock','seconds','date','day','high','low','curtemp'];
+  const keys=['clock','seconds','date','date_day','day','high','low','curtemp'];
   const quoted=keys.map(k=>JSON.stringify(k));
   const maxLen=Math.max(...quoted.map(k=>k.length));
   const lines=['{'];
@@ -254,6 +273,7 @@ async function saveStyle(){
   const d=readStyleForm();
   const r=await fetch('/api/style',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
   $('st').textContent='Style applied: '+await r.text();
+  if(r.ok) await loadStyle();
 }
 function downloadStyle(){
   try{
@@ -284,8 +304,8 @@ async function uploadStyle(){
     if(r.ok) await loadStyle();
   }catch(e){ $('st').textContent='Style upload failed'; }
 }
-const STYLE_FONTS=['DX60','DD120','Alibaba20','apps','AutomateRegular','AutomateLight','AutomataRegular','AutomataLight'];
-const STYLE_FONT_IDS=[0,4,5,6,7,8,9,10];
+const STYLE_FONTS=['DX60','DD120','Alibaba20','apps','AutomateRegular','AutomateLight','AutomataRegular','AutomataLight','Digital7Mono'];
+const STYLE_FONT_IDS=[0,4,5,6,7,8,9,10,11];
 refresh(); loadStyle(); setInterval(refresh, 15000);
 </script>
 </body></html>

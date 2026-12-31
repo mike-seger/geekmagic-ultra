@@ -26,7 +26,7 @@ Compared with the reference mock-up this build:
 - digits use the stock current-temperature font (DX60) with normalised digit heights/baselines;
   positive temperatures have no `+`; styles are configurable at runtime (see below);
 - date format is `DDD YYYY-MM-DD`; the weekday+date line auto-fits the full width, keeping
-  the configured Date/Weekday font and size ratio;
+  the configured Date / Date Weekday font and size ratio;
 - uses the panel's BGR order (`TFT_RGB_ORDER=0`) and `setSwapBytes(true)` for
   `pushImage()` text glyphs so on-device colours match `preview.png`.
 
@@ -36,7 +36,7 @@ Geometry (240×240):
 |---|---|
 | Outer border | none (no rounded perimeter); internal grid lines are full-width/full-height |
 | Top / forecast divider | 1px horizontal line below the clock, dynamically at `y = time_y + clock_size + 7` where `time_y = 8 + date_line_height + 7` (with parity adjustment to keep both forecast rows equal); the baked style fits the date line to 20 px and uses a 52 px clock, giving `time_y=35` and divider `y=94` |
-| Date row (`DDD YYYY-MM-DD`) | `(8, 8)`, auto-scaled to fill the horizontal advance width (`x=8..232`) and centered within it using the configured Date/Weekday fonts, weights and size ratio, with the weekday drawn in the Date colour (baked style: both `apps`, fitted to ~20 px); if its height changes at midnight the full layout redraws |
+| Date row (`DDD YYYY-MM-DD`) | `(8, 8)`, auto-scaled to fill the horizontal advance width (`x=8..232`) and centered within it using the configured Date / Date Weekday styles (independent font, size, weight and colour) and size ratio; with Digital7Mono, `MM-DD` after the first `-` is shifted left by 70% of a digit advance (clamped to avoid touching the dash); if its height changes at midnight the full layout redraws |
 | Time (`HH:MM`, seconds) | `(8, time_y)`, stock configured clock font filling the full width up to `x=232` (baked style: 52 px DD120; white hour, green colon+minutes, magenta seconds); seconds bottom-aligned with the clock digits |
 | Bottom margin | configurable in Style (`bottom_margin`, default `2` px, range `0–20`); the grid ends above it at `y = 239 − margin` (default `y=237`) |
 | Forecast grid | below the divider to the grid bottom; 1px dividers at `x=120` and the midpoint of the grid area, adjusted so both rows have equal height (71 px each at the baked default style) |
@@ -76,34 +76,39 @@ The build keeps the flash layout identical to the factory firmware so the stock 
   - Weather: city search (Open-Meteo geocoding), direct lat/lon entry, °C/°F, refresh interval;
   - Time: brightness slider, night dimming window, manual UTC offset option;
   - Style: table layout with Element / Font / Size / Weight / Color / Accent columns for
-    clock hour, seconds, date, weekday, high, low and current temp, plus current/forecast
-    icon sizes, bottom margin (default 2 px), grid line colour and background. Date and
-    Weekday sizes set the ratio of the auto-fitted date line (and Weekday also sizes the
-    forecast day labels);
+    clock hour, seconds, date, date weekday, weekday, high, low and current temp, plus
+    current/forecast icon sizes, bottom margin (default 2 px), grid line colour and
+    background. Date and Date Weekday sizes set the ratio of the auto-fitted date line;
+    Weekday sizes the forecast/NOW cell labels;
   - Firmware: OTA upload, reboot.
 - Runtime style rendering: the stock LittleFS `.vlw` fonts (`DX60`, `DD120`, `Alibaba20`,
   `apps`) are read on demand (glyph metrics + bitmap scaling in RAM, no full font loaded),
   so switching families/sizes costs no extra app flash and keeps the image below the
-  stock OTA limit. Four additional fonts, `AutomateRegular`, `AutomateLight`,
-  `AutomataRegular` and `AutomataLight`, are converted from the WOFF2/OTF sources in
-  `assets/stock/fonts/` at build time and embedded in app flash as LZSS-compressed
-  4-bit-alpha glyphs (~22 KB total), so they need no LittleFS files. The Automata trial
-  subset lacks `:`, `-` and `°`; a two-round-dot `:` is generated at build time, while
-  `-` and `°` fall back to `Alibaba20`. Current temp uses
+  stock OTA limit. Five additional fonts, `AutomateRegular`, `AutomateLight`,
+  `AutomataRegular`, `AutomataLight` and `Digital7Mono`, are converted from the WOFF2/OTF
+  and TTF sources in `assets/stock/fonts/` at build time and embedded in app flash as
+  LZSS-compressed 4-bit-alpha glyphs (~26 KB total), so they need no LittleFS files. The
+  Automata trial subset lacks `:`, `-` and `°`; a two-round-dot `:` is generated at build
+  time, while `-` and `°` fall back to `Alibaba20`. Digital7Mono lacks `°`, so it also
+  falls back to `Alibaba20` for that glyph. Current temp uses
   the same style attributes as the other temp entries;
   current/forecast icon sizes are separate fields. Boot/status messages use the embedded
   boot font (printable ASCII) directly. Missing glyphs fall back to `Alibaba20`; bold is
   synthetic (1 px offset). Style is persisted to `/style.json`.
-- Baked-in default style: edit [`assets/default-style.json`](assets/default-style.json);
-  the PlatformIO pre-build script [`scripts/embed_style.py`](scripts/embed_style.py)
-  converts it into `src/assets/default_style.h` and the firmware uses it as the baseline
-  in `style_set_defaults()`. Runtime `/style.json` (saved from the web UI or uploaded over
-  `/api/style/upload`) overlays the baked-in baseline. Use **Style → Reset defaults → Save
-  style** (or `GET /api/style/defaults` to inspect the baseline) to restore the baked-in
-  values without reflashing. The JSON schema matches `/api/style`: `f` font id
+- Baked-in themes: style JSON files live in [`assets/themes/`](assets/themes). The
+  PlatformIO pre-build script [`scripts/embed_style.py`](scripts/embed_style.py) compiles
+  every `*.json` into `src/assets/themes.h`; the firmware defaults to the first theme
+  (sorted by basename) and the Style tab lets you select them by file basename
+  (`default-style`, `default-style-2`, …) via **Apply Theme** or
+  `POST /api/theme?name=<basename>`. There is no theme creation/deletion/management;
+  theme files are baked into the image. Runtime `/style.json` (saved from the web UI or
+  uploaded over `/api/style/upload`) overlays the baked-in baseline; manual style edits
+  clear the selected theme name. Use **Style → Reset defaults** (or
+  `GET /api/style/defaults`) to reload the default theme values without reflashing. The
+  JSON schema matches `/api/style`: `f` font id
   (`0 = DX60`, `4 = DD120`, `5 = Alibaba20`, `6 = apps`, `7 = AutomateRegular`,
-  `8 = AutomateLight`, `9 = AutomataRegular`, `10 = AutomataLight`; legacy AF IDs are
-  remapped to `DX60` on load), `s` cap height px,
+  `8 = AutomateLight`, `9 = AutomataRegular`, `10 = AutomataLight`,
+  `11 = Digital7Mono`; legacy AF IDs are remapped to `DX60` on load), `s` cap height px,
   `w` weight (`0`/`1`), `c` RGB565 colour; `accent`,
   `border`, `bg` are RGB565; `cur_icon`/`fc_icon` are icon sizes in px. Do not upload a
   LittleFS image to install it — that would overwrite the stock fonts/config; the JSON is
@@ -130,12 +135,12 @@ The build keeps the flash layout identical to the factory firmware so the stock 
   such as DD120's narrow `1`), so seconds, minute and date changes update without
   flashing and without stale digit fragments.
 - HTML/JS simulator in `simulator/`: a standalone 240×240 canvas simulation of the
-  device UX using the same stock VLW fonts and embedded Automate/Automata fonts, RLE icons,
-  layout and style schema. It runs
+  device UX using the same stock VLW fonts and embedded Automate/Automata/Digital7Mono
+  fonts, RLE icons, layout and style schema. It runs
   the live clock, Open-Meteo or sample weather, brightness/night dimming, Network/Weather/
-  Time/Style/Firmware tabs, simulated AP/STA/OTA/recovery flows and live per-element
-  style editing. The Style tab can copy/download/load style JSON (pretty-printed in the
-  same layout as `assets/default-style.json`, ready to paste as the baked-in default) and
+  Time/Style/Firmware tabs, simulated AP/STA/OTA/recovery flows, baked theme selection by
+  basename, and live per-element style editing. The Style tab can copy/download/load
+  style JSON (pretty-printed in the same layout as the baked themes) and
   send it to a device's `/api/style/upload`. Open `simulator/index.html` directly in a browser; assets are embedded in
   `simulator/assets.js` (regenerate with `python3 scripts/gen_sim_assets.py`).
 
@@ -160,10 +165,12 @@ Each build embeds a local-time version `YYYY-MM-DD HH:MM`; the image filename us
 
 `assets/stock/` contains the transparent 128×128 weather icons (`n01d…n50d.png`),
 the stock UI font used only at build time to bake the embedded boot/status font subset,
-the Automate WOFF2 sources (`AutomateRegularW00.woff2`, `AutomateLightW00.woff2`) and the
-Automata OTF trial sources (`AutomataTRIALCopyrightEnricoSogari-*.otf`).
+the Automate WOFF2 sources (`AutomateRegularW00.woff2`, `AutomateLightW00.woff2`), the
+Automata OTF trial sources (`AutomataTRIALCopyrightEnricoSogari-*.otf`) and the
+Digital-7 Mono TTF (`digital-7 (mono).ttf`).
 Runtime UI text uses the device LittleFS `.vlw` fonts `DX60`, `DD120`, `Alibaba20` and
-`apps`, plus the embedded Automate/Automata fonts; the simulator bundles the same fonts.
+`apps`, plus the embedded Automate/Automata/Digital7Mono fonts; the simulator bundles the
+same fonts.
 `scripts/gen_assets.py` produces:
 
 - `src/assets/icons.h` — RGB565 + 4-bit alpha run-length encoded icons (24-bit runs:
@@ -171,13 +178,14 @@ Runtime UI text uses the device LittleFS `.vlw` fonts `DX60`, `DD120`, `Alibaba2
   current and forecast);
 - `src/assets/fonts.h` — embedded boot/status font subset (printable ASCII; runtime
   digits/letters are rendered from the stock LittleFS `.vlw` files through `src/vlw.cpp`);
-- `src/assets/embedded_fonts.h` — LZSS-compressed 4-bit-alpha glyph data for the four
-  Automate/Automata fonts (rasterized at 43 px digit height; digits, `:`, `-`, `°`,
-  weekday/NOW letters). The Automate `:` glyph's horizontal padding is cropped by
-  `AUTOMATE_COLON_PAD_CROP` (0.5) in `scripts/gen_assets.py` without scaling the dots.
+- `src/assets/embedded_fonts.h` — LZSS-compressed 4-bit-alpha glyph data for the five
+  Automate/Automata/Digital7Mono fonts (rasterized at 43 px digit height; digits, `:`,
+  `-`, `°`, weekday/NOW letters). The Automate `:` glyph's horizontal padding is cropped
+  by `AUTOMATE_COLON_PAD_CROP` (0.5) in `scripts/gen_assets.py` without scaling the dots.
   Automata lacks `:`, `-` and `°`; its `:` is generated as two circular dots, with its
   advance cropped by `AUTOMATA_COLON_WIDTH_CROP` (0.4), while `-` and `°` still fall back
-  to `Alibaba20` on device/simulator.
+  to `Alibaba20` on device/simulator. Digital7Mono lacks `°`, which also falls back, and
+  its colon advance is scaled to `colon_width_scale` (0.3).
 
 Re-run with `python3 scripts/gen_assets.py` (needs Pillow; WOFF2 decoding falls back to
 `woff2_decompress` if Pillow's FreeType lacks Brotli) after changing sizes or sources.
@@ -229,8 +237,9 @@ On the device IP, `http://smalltv-ultra-alt.local/` (mDNS), or `http://192.168.4
 | `GET /` | configuration page |
 | `GET /api/status` | JSON status/settings |
 | `POST /api/config` | save `lat,lon,city,unit,refresh,brt,nen,nstart,nend,nb2,tzm,tzo` |
-| `GET /api/style`, `POST /api/style` | read/write runtime per-element font/size/weight/color style (`/style.json`) |
-| `GET /api/style/defaults` | read the baked-in default style from `assets/default-style.json` |
+| `GET /api/style`, `POST /api/style` | read/write runtime per-element font/size/weight/color style (`/style.json`); includes `themes` names and active `theme` |
+| `GET /api/style/defaults` | read the baked-in default theme values from `assets/themes/*.json` |
+| `POST /api/theme?name=<basename>` | apply a baked-in theme by its file basename |
 | `POST /api/style/upload` | upload a style `.json` as multipart form file (field `style` or any file field; max 2 KB) |
 | `POST /api/wifi` | save `ssid,pass` and restart |
 | `GET /api/scan` | Wi-Fi scan results |
@@ -284,14 +293,14 @@ src/web.{h,cpp}          ESP8266WebServer routes, OTA, AP DNS, /api/style
 src/webpage.h            generated gzipped configuration page from assets/webpage.html
 src/assets/icons.h       generated icon data
 src/assets/fonts.h       embedded fallback message font subset
-src/assets/embedded_fonts.h generated embedded Automate/Automata font glyph data
-src/assets/default_style.h generated baked-in style JSON header
-assets/default-style.json editable baked-in default style source
+src/assets/embedded_fonts.h generated embedded Automate/Automata/Digital7Mono font glyph data
+src/assets/themes.h      generated baked-in theme JSON header
+assets/themes/           baked-in theme style JSON files (selected by basename)
 assets/webpage.html      editable gzipped configuration page source
-assets/stock/            stock icons + fonts (Automate/Automata sources) used by scripts/gen_assets.py
+assets/stock/            stock icons + fonts (Automate/Automata/Digital7 sources) used by scripts/gen_assets.py
 scripts/font_convert.py  WOFF2/OTF/TTF → VLW / LZSS glyph conversion helpers
 scripts/gen_assets.py    icon/font asset generator (Pillow)
-scripts/embed_style.py   embeds assets/default-style.json before build
+scripts/embed_style.py   embeds assets/themes/*.json into src/assets/themes.h before build
 scripts/embed_webpage.py gzips assets/webpage.html into src/webpage.h before build
 scripts/gen_version.py   generates build_version.h + simulator/version.js timestamp
 scripts/gen_sim_assets.py simulator asset bundle generator (base64 VLW + icon RLE)

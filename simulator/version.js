@@ -1,1 +1,1 @@
-const SIM_FW_VERSION = "2026-12-31 21:27";
+const SIM_FW_VERSION = "2026-12-31 22:58";

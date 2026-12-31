@@ -45,7 +45,7 @@ struct DateFit {
 static DateFit g_date_fit = {};
 
 static int16_t date_line_height() {
-  int16_t dh = g_date_fit.valid ? g_date_fit.day_px : g_style.el[EL_DAY].size;
+  int16_t dh = g_date_fit.valid ? g_date_fit.day_px : g_style.el[EL_DATE_DAY].size;
   int16_t dth = g_date_fit.valid ? g_date_fit.date_px : g_style.el[EL_DATE].size;
   if (dth > dh) dh = dth;
   return dh;
@@ -57,8 +57,9 @@ static UiLayout get_layout() {
   UiLayout L;
   int clock_h = g_style.el[EL_CLOCK].size;
   L.top_div_y = time_y() + clock_h + 7;
-  int date_h = g_style.el[EL_DAY].size > g_style.el[EL_DATE].size ? g_style.el[EL_DAY].size
-                                                                   : g_style.el[EL_DATE].size;
+  int date_h = g_style.el[EL_DATE_DAY].size > g_style.el[EL_DATE].size
+                   ? g_style.el[EL_DATE_DAY].size
+                   : g_style.el[EL_DATE].size;
   int min_top = DATE_Y + date_h + 2;
   if (L.top_div_y < min_top) L.top_div_y = min_top;
   int grid_bottom = 239 - (int)g_style.bottom_margin;
@@ -107,7 +108,7 @@ static void date_fit_update(const struct tm& lt) {
   char ds[16];
   snprintf(wd, sizeof(wd), "%s", WD[lt.tm_wday]);
   snprintf(ds, sizeof(ds), "%04d-%02d-%02d", lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday);
-  const ElementStyle& day = g_style.el[EL_DAY];
+  const ElementStyle& day = g_style.el[EL_DATE_DAY];
   const ElementStyle& date = g_style.el[EL_DATE];
   if (g_date_fit.valid && g_date_fit.k_day_font == day.font &&
       g_date_fit.k_day_size == day.size && g_date_fit.k_day_weight == day.weight &&
@@ -135,7 +136,7 @@ static void date_fit_update(const struct tm& lt) {
   nf.gap = date_gap_for(nf.date_px);
 
   int16_t wd0 = vlw_text_width(day.font, day0, day.weight, wd);
-  int16_t wt0 = vlw_text_width(date.font, date0, date.weight, ds);
+  int16_t wt0 = vlw_text_width_date(date.font, date0, date.weight, ds);
   if (wd0 < 0 || wt0 < 0) {
     g_date_fit = nf;
     return;
@@ -156,7 +157,7 @@ static void date_fit_update(const struct tm& lt) {
   int best_day = 0, best_date = 0, best_w = -1;
   for (int iter = 0; iter < 5; iter++) {
     int16_t dw = vlw_text_width(day.font, (uint8_t)cur_day, day.weight, wd);
-    int16_t tw = vlw_text_width(date.font, (uint8_t)cur_date, date.weight, ds);
+    int16_t tw = vlw_text_width_date(date.font, (uint8_t)cur_date, date.weight, ds);
     if (dw < 0 || tw < 0) break;
     int gap = date_gap_for((uint8_t)cur_date);
     int width = dw + gap + tw;
@@ -295,6 +296,21 @@ static int16_t styled_draw_px(uint8_t el, uint8_t px, int16_t x, int16_t y_top, 
                               uint16_t color) {
   const ElementStyle& s = g_style.el[el];
   int16_t w = vlw_draw_text(tft, s.font, px, s.weight, x, y_top, str, color, g_style.bg);
+  if (w < 0) return draw_text(fallback_font(el), x, y_top, str, color);
+  return x + w;
+}
+
+static int16_t styled_width_px_date(uint8_t el, uint8_t px, const char* str) {
+  const ElementStyle& s = g_style.el[el];
+  int16_t w = vlw_text_width_date(s.font, px, s.weight, str);
+  if (w >= 0) return w;
+  return text_width(fallback_font(el), str);
+}
+
+static int16_t styled_draw_px_date(uint8_t el, uint8_t px, int16_t x, int16_t y_top,
+                                   const char* str, uint16_t color) {
+  const ElementStyle& s = g_style.el[el];
+  int16_t w = vlw_draw_text_date(tft, s.font, px, s.weight, x, y_top, str, color, g_style.bg);
   if (w < 0) return draw_text(fallback_font(el), x, y_top, str, color);
   return x + w;
 }
@@ -442,6 +458,7 @@ bool ui_draw_date(const struct tm& lt) {
   snprintf(wdbuf, sizeof(wdbuf), "%s", WD[lt.tm_wday]);
   snprintf(datebuf, sizeof(datebuf), "%04d-%02d-%02d", lt.tm_year + 1900, lt.tm_mon + 1,
            lt.tm_mday);
+  const ElementStyle& day = g_style.el[EL_DATE_DAY];
   const ElementStyle& date = g_style.el[EL_DATE];
   uint8_t day_px = g_date_fit.day_px;
   uint8_t date_px = g_date_fit.date_px;
@@ -449,14 +466,14 @@ bool ui_draw_date(const struct tm& lt) {
   int16_t top_day = DATE_Y + (maxh - day_px);
   int16_t top_date = DATE_Y + (maxh - date_px);
   int16_t gap = g_date_fit.gap;
-  int16_t line_w = styled_width_px(EL_DAY, day_px, wdbuf) + gap +
-                   styled_width_px(EL_DATE, date_px, datebuf);
+  int16_t line_w = styled_width_px(EL_DATE_DAY, day_px, wdbuf) + gap +
+                   styled_width_px_date(EL_DATE, date_px, datebuf);
   const int16_t target = TOP_TEXT_RIGHT - DATE_X;
   int16_t start_x = DATE_X;
   if (line_w < target) start_x += (int16_t)((target - line_w) / 2);
-  int16_t day_end = styled_draw_px(EL_DAY, day_px, start_x, top_day, wdbuf, date.color);
+  int16_t day_end = styled_draw_px(EL_DATE_DAY, day_px, start_x, top_day, wdbuf, day.color);
   int16_t date_x = day_end + gap;
-  int16_t date_end = styled_draw_px(EL_DATE, date_px, date_x, top_date, datebuf, date.color);
+  int16_t date_end = styled_draw_px_date(EL_DATE, date_px, date_x, top_date, datebuf, date.color);
   if (gap > 0) tft.fillRect(day_end, DATE_Y, gap, maxh, g_style.bg);
   int16_t new_w = date_end - start_x;
   int16_t new_end = start_x + new_w;

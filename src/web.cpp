@@ -301,9 +301,13 @@ static void fill_style_json(JsonDocument& d, const AltStyle& s) {
     fonts.add(vlw_font_name(id));
     font_ids.add(id);
   }
+  JsonArray themes = d["themes"].to<JsonArray>();
+  for (uint8_t i = 0; i < style_theme_count(); i++) themes.add(style_theme_name_at(i));
+  d["theme"] = style_theme_name();
   style_el_json(d["clock"].to<JsonObject>(), s.el[EL_CLOCK]);
   style_el_json(d["seconds"].to<JsonObject>(), s.el[EL_SECONDS]);
   style_el_json(d["date"].to<JsonObject>(), s.el[EL_DATE]);
+  style_el_json(d["date_day"].to<JsonObject>(), s.el[EL_DATE_DAY]);
   style_el_json(d["day"].to<JsonObject>(), s.el[EL_DAY]);
   style_el_json(d["high"].to<JsonObject>(), s.el[EL_HIGH]);
   style_el_json(d["low"].to<JsonObject>(), s.el[EL_LOW]);
@@ -345,6 +349,7 @@ static bool apply_style_json(const char* json) {
   style_el_read(doc["clock"], next.el[EL_CLOCK]);
   style_el_read(doc["seconds"], next.el[EL_SECONDS]);
   style_el_read(doc["date"], next.el[EL_DATE]);
+  style_el_read(doc["date_day"], next.el[EL_DATE_DAY]);
   style_el_read(doc["day"], next.el[EL_DAY]);
   style_el_read(doc["high"], next.el[EL_HIGH]);
   style_el_read(doc["low"], next.el[EL_LOW]);
@@ -357,6 +362,7 @@ static bool apply_style_json(const char* json) {
   next.bottom_margin = (uint8_t)(doc["bottom_margin"] | (int)next.bottom_margin);
   g_style = next;
   style_validate();
+  style_clear_theme();
   style_save();
   g_need_full_redraw = true;
   return true;
@@ -371,6 +377,20 @@ static void handle_style_post() {
     server.send(400, "text/plain", "Invalid JSON");
     return;
   }
+  server.send(200, "text/plain", "OK");
+}
+
+static void handle_theme_post() {
+  if (!server.hasArg("name")) {
+    server.send(400, "text/plain", "Missing theme name");
+    return;
+  }
+  if (!style_apply_theme(server.arg("name").c_str())) {
+    server.send(404, "text/plain", "Unknown theme");
+    return;
+  }
+  style_save();
+  g_need_full_redraw = true;
   server.send(200, "text/plain", "OK");
 }
 
@@ -435,6 +455,7 @@ void web_begin() {
   server.on("/api/style/defaults", HTTP_GET, handle_style_defaults_get);
   server.on("/api/style", HTTP_POST, handle_style_post);
   server.on("/api/style/upload", HTTP_POST, handle_style_upload_done, handle_style_upload_upload);
+  server.on("/api/theme", HTTP_POST, handle_theme_post);
   server.on("/api/wifi", HTTP_POST, handle_wifi);
   server.on("/api/scan", HTTP_GET, handle_scan);
   server.on("/api/search", HTTP_GET, handle_search);
