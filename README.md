@@ -168,8 +168,8 @@ Runtime UI text uses the device LittleFS `.vlw` fonts `DX60`, `DD120`, `Alibaba2
   digits/letters are rendered from the stock LittleFS `.vlw` files through `src/vlw.cpp`);
 - `src/assets/automate_fonts.h` — PackBits-compressed glyph data for the two Automate
   fonts (rasterized at 43 px digit height; digits, `:`, `-`, `°`, weekday/NOW letters).
-  The Automate `:` glyph is horizontally scaled by `AUTOMATE_COLON_SCALE` (0.5) in
-  `scripts/gen_assets.py`.
+  The Automate `:` glyph's horizontal padding is cropped by
+  `AUTOMATE_COLON_PAD_CROP` (0.5) in `scripts/gen_assets.py` without scaling the dots.
 
 Re-run with `python3 scripts/gen_assets.py` (needs Pillow; WOFF2 decoding falls back to
 `woff2_decompress` if Pillow's FreeType lacks Brotli) after changing sizes or sources.

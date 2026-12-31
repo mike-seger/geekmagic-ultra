@@ -544,7 +544,7 @@
         // Largest free rectangle in the NOW cell: right of the left text column
         // and below the current temperature at the top-right, inset from border.
         areaX1 = x1 - 4;
-        areaY0 = y0 + 4 + st.curtemp.s + 4;
+        areaY0 = y0 + 6 + st.curtemp.s + 4;
         areaY1 = y1 - 4;
         if (areaY0 > areaY1) areaY0 = areaY1;
         if (areaX0 > areaX1) areaX1 = areaX0;
@@ -563,7 +563,7 @@
       const x0 = L.cellLeft[i & 1], y0 = L.cellTop[i >> 1], y1 = L.cellBottom[i >> 1];
       renderStyled(true, st.day.f, st.day.s, st.day.w, x0 + 4, y0 + 4, labelFor(i), st.day.c, bg);
       const lowTop = y1 - st.low.s - 4;
-      const highTop = lowTop - st.high.s - 4;
+      const highTop = lowTop - st.high.s - 7;
       renderStyled(true, st.high.f, st.high.s, st.high.w, x0 + 4, highTop, formatTemp(weather.days[i].tmax), st.high.c, bg);
       renderStyled(true, st.low.f, st.low.s, st.low.w, x0 + 4, lowTop, formatTemp(weather.days[i].tmin), st.low.c, bg);
     }
@@ -572,7 +572,7 @@
       const curTempW = renderStyled(false, ct.f, ct.s, ct.w, 0, 0, curTempStr, 0, bg);
       let ctx = L.cellRight[0] - 3 - curTempW;
       if (ctx < L.cellLeft[0] + 4) ctx = L.cellLeft[0] + 4;
-      renderStyled(true, ct.f, ct.s, ct.w, ctx, L.cellTop[0] + 4, curTempStr, ct.c, bg);
+      renderStyled(true, ct.f, ct.s, ct.w, ctx, L.cellTop[0] + 6, curTempStr, ct.c, bg);
     }
 
     const hh = String(t.hour).padStart(2, '0');

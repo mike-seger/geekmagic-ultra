@@ -298,7 +298,7 @@ def gen_fonts():
 
 
 AUTOMATE_CAP = 43
-AUTOMATE_COLON_SCALE = 0.5
+AUTOMATE_COLON_PAD_CROP = 0.5
 AUTOMATE_CHARS = sorted(
     set("0123456789:-°" + "NOW" + "".join(("SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT")))
 )
@@ -309,13 +309,13 @@ AUTOMATE_FONTS = [
 
 
 def load_automate_font(filename: str):
-    from font_convert import convert_font, scale_glyph_x
+    from font_convert import convert_font, crop_glyph_padding_x
 
     font = convert_font(STOCK / "fonts" / filename, AUTOMATE_CAP, AUTOMATE_CHARS)
-    if AUTOMATE_COLON_SCALE != 1.0:
+    if AUTOMATE_COLON_PAD_CROP > 0:
         for g in font["glyphs"]:
             if g["u"] == ord(":"):
-                scale_glyph_x(g, AUTOMATE_COLON_SCALE)
+                crop_glyph_padding_x(g, AUTOMATE_COLON_PAD_CROP)
     return font
 
 

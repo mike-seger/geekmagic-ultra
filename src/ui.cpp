@@ -595,7 +595,7 @@ static void draw_cell_icon(const WeatherData& w, int i, const UiLayout& L, int16
     // Largest free rectangle in the NOW cell: right of the left text column and
     // below the current temperature at the top-right, inset from the border.
     area_x1 = x1 - 4;
-    area_y0 = y0 + 4 + (int16_t)g_style.el[EL_CUR_TEMP].size + 4;
+    area_y0 = y0 + 6 + (int16_t)g_style.el[EL_CUR_TEMP].size + 4;
     area_y1 = y1 - 4;
     if (area_y0 > area_y1) area_y0 = area_y1;
     if (area_x0 > area_x1) area_x0 = area_x1;
@@ -620,7 +620,7 @@ static void draw_high_low(const WeatherData& w, int i, const UiLayout& L) {
   const ElementStyle& low = g_style.el[EL_LOW];
   char tbuf[16];
   int16_t low_top = y1 - low.size - 4;
-  int16_t high_top = low_top - high.size - 4;
+  int16_t high_top = low_top - high.size - 7;
   format_temp(w.days[i].tmax, tbuf, sizeof(tbuf));
   styled_draw(EL_HIGH, x0 + 4, high_top, tbuf, high.color);
   format_temp(w.days[i].tmin, tbuf, sizeof(tbuf));
@@ -660,7 +660,7 @@ void ui_draw_full(const struct tm& lt, const WeatherData& w) {
   int16_t cw = styled_width(EL_CUR_TEMP, tbuf);
   int16_t ctx = L.cell_right[0] - 3 - cw;
   if (ctx < L.cell_left[0] + 4) ctx = L.cell_left[0] + 4;
-  styled_draw(EL_CUR_TEMP, ctx, L.cell_top[0] + 4, tbuf, curtemp.color);
+  styled_draw(EL_CUR_TEMP, ctx, L.cell_top[0] + 6, tbuf, curtemp.color);
 
   ui_draw_time(lt.tm_hour, lt.tm_min, lt.tm_sec);
 }

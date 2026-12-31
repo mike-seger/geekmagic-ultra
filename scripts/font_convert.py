@@ -93,18 +93,19 @@ def convert_font(path, cap: int, chars):
     return {"cap": cap, "px": px, "glyphs": glyphs}
 
 
-def scale_glyph_x(g: dict, factor: float) -> None:
-    """Scale one glyph bitmap and advance horizontally in place."""
-    gw, gh = g["gw"], g["gh"]
-    new_gw = max(1, round(gw * factor))
-    img = Image.frombytes("L", (gw, gh), g["bitmap"])
-    if new_gw != gw:
-        img = img.resize((new_gw, gh), Image.LANCZOS)
-    new_adv = max(1, round(g["adv"] * factor))
-    g["bitmap"] = img.tobytes()
-    g["gw"] = new_gw
-    g["adv"] = new_adv
-    g["dx"] = max(0, round((new_adv - new_gw) / 2))
+def crop_glyph_padding_x(g: dict, fraction: float) -> None:
+    """Crop a fraction of a glyph's horizontal side padding, keeping the bitmap."""
+    gw, adv, dx = g["gw"], g["adv"], g["dx"]
+    left = max(0, dx)
+    right = max(0, adv - dx - gw)
+    pad = left + right
+    if pad <= 0 or fraction <= 0:
+        return
+    remain = max(0, round(pad * (1.0 - fraction)))
+    new_left = round(remain * left / pad)
+    new_right = remain - new_left
+    g["dx"] = new_left
+    g["adv"] = gw + new_left + new_right
 
 
 def to_vlw(font: dict, name: str) -> bytes:
