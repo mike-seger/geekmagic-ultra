@@ -15,8 +15,8 @@ Compared with the reference mock-up this build:
 - shows **NOW + 3 forecast days** in the 2×2 grid; the NOW cell keeps today's high/low
   steady at the bottom-left, shows the current temperature at the top-right with the
   same 4 px padding, and centers the current condition icon in the remaining space;
-- uses the **V9.0.55 stock GeekMagic weather icons** (`n01d…n50d`, 86×86, from the
-  Ultra-V9.0.55 LittleFS, run-length encoded into flash), not replacement clip art.
+- uses the **GeekMagic weather icons** (`n01d…n50d`, transparent 128×128 PNG sources in
+  `assets/stock/icons/`, run-length encoded into flash), not replacement clip art.
   V9.0.55 ships a single day-icon set (no night variants); the firmware uses it, as does
   stock;
 - has no outer border/perimeter; only single 1px internal grid lines separate the clock
@@ -35,7 +35,7 @@ Geometry (240×240):
 |---|---|
 | Outer border | none (no rounded perimeter); internal grid lines are full-width/full-height |
 | Top / forecast divider | 1px horizontal line below the clock, dynamically at `y = time_y + clock_size + 7` where `time_y = 8 + date_line_height + 7` (with parity adjustment to keep both forecast rows equal); the baked style fits the date line to 20 px and uses a 52 px clock, giving `time_y=35` and divider `y=94` |
-| Date row (`DDD YYYY-MM-DD`) | `(8, 8)`, auto-scaled to fill the horizontal advance width (`x=8..232`) using the configured Date/Weekday fonts, weights, colours and size ratio (baked style: `apps` + `Alibaba20`, fitted to ~20 px); if its height changes at midnight the full layout redraws |
+| Date row (`DDD YYYY-MM-DD`) | `(8, 8)`, auto-scaled to fill the horizontal advance width (`x=8..232`) using the configured Date/Weekday fonts, weights, colours and size ratio (baked style: both `apps`, fitted to ~20 px); if its height changes at midnight the full layout redraws |
 | Time (`HH:MM`, seconds) | `(8, time_y)`, stock configured clock font filling the full width up to `x=232` (baked style: 52 px DD120; white hour, green colon+minutes, magenta seconds); seconds bottom-aligned with the clock digits |
 | Bottom margin | configurable in Style (`bottom_margin`, default `2` px, range `0–20`); the grid ends above it at `y = 239 − margin` (default `y=237`) |
 | Forecast grid | below the divider to the grid bottom; 1px dividers at `x=120` and the midpoint of the grid area, adjusted so both rows have equal height (71 px each at the baked default style) |
@@ -58,7 +58,7 @@ The build keeps the flash layout identical to the factory firmware so the stock 
 
 - Compact weather clock UI as shown above; flicker-free partial redraws update only the
   changed time/date/NOW-temp glyph cells (seconds every second).
-- Boot messages use the stock LittleFS `Alibaba20.vlw` font (full ASCII, no dropped
+- Boot messages use the embedded boot/status font (printable ASCII, no dropped
   lowercase letters) and the connected IP screen stays visible for 5 seconds.
 - Weather from [Open-Meteo](https://open-meteo.com/) over plain HTTP (no API key):
   current condition + icon, plus today's high/low (shown as NOW) and the next three
@@ -80,13 +80,16 @@ The build keeps the flash layout identical to the factory firmware so the stock 
     Weekday sizes set the ratio of the auto-fitted date line (and Weekday also sizes the
     forecast day labels);
   - Firmware: OTA upload, reboot.
-- Runtime style rendering: the stock LittleFS `.vlw` fonts (`DX60`, `AF120`, `AF80`,
-  `AF40`, `DD120`, `Alibaba20`, `apps`) are read on demand (glyph metrics + bitmap
-  scaling in RAM, no full font loaded), so switching families/sizes costs no extra app
-  flash and keeps the image below the stock OTA limit. Current temp uses the same style
-  attributes as the other temp entries; current/forecast icon sizes are separate fields.
-  The embedded Alibaba20 subset is only a fallback for messages. Missing glyphs fall back
-  to Alibaba20; bold is synthetic (1 px offset). Style is persisted to `/style.json`.
+- Runtime style rendering: the stock LittleFS `.vlw` fonts (`DX60`, `DD120`, `Alibaba20`,
+  `apps`) are read on demand (glyph metrics + bitmap scaling in RAM, no full font loaded),
+  so switching families/sizes costs no extra app flash and keeps the image below the
+  stock OTA limit. Two additional fonts, `AutomateRegular` and `AutomateLight`, are
+  converted from the WOFF2 sources in `assets/stock/fonts/` at build time and embedded
+  in app flash as PackBits-compressed alpha glyphs (~26 KB total), so they need no
+  LittleFS files. Current temp uses the same style attributes as the other temp entries;
+  current/forecast icon sizes are separate fields. Boot/status messages use the embedded
+  boot font (printable ASCII) directly. Missing glyphs fall back to `Alibaba20`; bold is
+  synthetic (1 px offset). Style is persisted to `/style.json`.
 - Baked-in default style: edit [`assets/default-style.json`](assets/default-style.json);
   the PlatformIO pre-build script [`scripts/embed_style.py`](scripts/embed_style.py)
   converts it into `src/assets/default_style.h` and the firmware uses it as the baseline
@@ -94,8 +97,9 @@ The build keeps the flash layout identical to the factory firmware so the stock 
   `/api/style/upload`) overlays the baked-in baseline. Use **Style → Reset defaults → Save
   style** (or `GET /api/style/defaults` to inspect the baseline) to restore the baked-in
   values without reflashing. The JSON schema matches `/api/style`: `f` font id
-  (`0 = DX60`, `1 = AF120`, `2 = AF80`, `3 = AF40`, `4 = DD120`, `5 = Alibaba20`,
-  `6 = apps`), `s` cap height px, `w` weight (`0`/`1`), `c` RGB565 colour; `accent`,
+  (`0 = DX60`, `4 = DD120`, `5 = Alibaba20`, `6 = apps`, `7 = AutomateRegular`,
+  `8 = AutomateLight`; legacy AF IDs are remapped to `DX60` on load), `s` cap height px,
+  `w` weight (`0`/`1`), `c` RGB565 colour; `accent`,
   `border`, `bg` are RGB565; `cur_icon`/`fc_icon` are icon sizes in px. Do not upload a
   LittleFS image to install it — that would overwrite the stock fonts/config; the JSON is
   compiled into the app image instead.
@@ -120,7 +124,8 @@ The build keeps the flash layout identical to the factory firmware so the stock 
   such as DD120's narrow `1`), so seconds, minute and date changes update without
   flashing and without stale digit fragments.
 - HTML/JS simulator in `simulator/`: a standalone 240×240 canvas simulation of the
-  device UX using the same stock VLW fonts, RLE icons, layout and style schema. It runs
+  device UX using the same stock VLW fonts and embedded Automate fonts, RLE icons,
+  layout and style schema. It runs
   the live clock, Open-Meteo or sample weather, brightness/night dimming, Network/Weather/
   Time/Style/Firmware tabs, simulated AP/STA/OTA/recovery flows and live per-element
   style editing. The Style tab can copy/download/load style JSON (pretty-printed in the
@@ -147,19 +152,22 @@ Each build embeds a local-time version `YYYY-MM-DD HH:MM`; the image filename us
 
 ### Assets
 
-`assets/stock/` contains the 86×86 weather icons (`n01d…n50d.jpg`) copied from the
-Ultra-V9.0.55 LittleFS (mirrored in `backup/geek-magic-2/http/`); `Alibaba20.vlw` is the
-embedded fallback message font. Runtime UI digits/letters and the simulator use all stock
-VLW fonts (`DX60`, `AF120`, `AF80`, `AF40`, `DD120`, `Alibaba20`, `apps`) directly.
+`assets/stock/` contains the transparent 128×128 weather icons (`n01d…n50d.png`),
+the stock UI font used only at build time to bake the embedded boot/status font subset,
+and the Automate WOFF2 sources (`AutomateRegularW00.woff2`, `AutomateLightW00.woff2`).
+Runtime UI text uses the device LittleFS `.vlw` fonts `DX60`, `DD120`, `Alibaba20` and
+`apps`, plus the embedded Automate fonts; the simulator bundles the same fonts.
 `scripts/gen_assets.py` produces:
 
 - `src/assets/icons.h` — RGB565 run-length encoded icons (4-bit/channel posterised,
-  transparent background; 9 icons at 56×56 for the current condition, 9 at 64×64 for the
-  forecast);
-- `src/assets/fonts.h` — embedded fallback subset (Alibaba20 messages; digits/clock are
-  rendered from the stock LittleFS `.vlw` files at runtime through `src/vlw.cpp`).
+  transparent background; 9 icons at 64×64, scaled at runtime for current and forecast);
+- `src/assets/fonts.h` — embedded boot/status font subset (printable ASCII; runtime
+  digits/letters are rendered from the stock LittleFS `.vlw` files through `src/vlw.cpp`);
+- `src/assets/automate_fonts.h` — PackBits-compressed glyph data for the two Automate
+  fonts (rasterized at 43 px digit height; digits, `:`, `-`, `°`, weekday/NOW letters).
 
-Re-run with `python3 scripts/gen_assets.py` (needs Pillow) after changing sizes or sources.
+Re-run with `python3 scripts/gen_assets.py` (needs Pillow; WOFF2 decoding falls back to
+`woff2_decompress` if Pillow's FreeType lacks Brotli) after changing sizes or sources.
 
 ## Flash it
 
@@ -260,14 +268,18 @@ src/ui.{h,cpp}           ST7789 layout, RLE icon blitter, styled VLW text render
 src/vlw.{h,cpp}          runtime stock .vlw loader + scaled alpha glyph renderer
 src/style.{h,cpp}        /style.json per-element style model + baked-in defaults/validation
 src/web.{h,cpp}          ESP8266WebServer routes, OTA, AP DNS, /api/style
-src/webpage.h            embedded configuration page (HTML/CSS/JS, tabs incl. Style)
+src/webpage.h            generated gzipped configuration page from assets/webpage.html
 src/assets/icons.h       generated icon data
 src/assets/fonts.h       embedded fallback message font subset
+src/assets/automate_fonts.h generated embedded Automate font glyph data
 src/assets/default_style.h generated baked-in style JSON header
 assets/default-style.json editable baked-in default style source
-assets/stock/            stock icons + fonts used by scripts/gen_assets.py
+assets/webpage.html      editable gzipped configuration page source
+assets/stock/            stock icons + fonts (and Automate WOFF2s) used by scripts/gen_assets.py
+scripts/font_convert.py  WOFF2/OTF/TTF → VLW / PackBits glyph conversion helpers
 scripts/gen_assets.py    icon/font asset generator (Pillow)
 scripts/embed_style.py   embeds assets/default-style.json before build
+scripts/embed_webpage.py gzips assets/webpage.html into src/webpage.h before build
 scripts/gen_version.py   generates build_version.h + simulator/version.js timestamp
 scripts/gen_sim_assets.py simulator asset bundle generator (base64 VLW + icon RLE)
 scripts/build.sh         build + copy to dist/ + size/MD5/fit checks

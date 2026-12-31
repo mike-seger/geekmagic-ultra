@@ -39,7 +39,11 @@ static void send_json(JsonDocument& doc, int code = 200) {
   server.send(code, "application/json", out);
 }
 
-static void handle_root() { server.send_P(200, "text/html", PAGE_HTML); }
+static void handle_root() {
+  server.sendHeader("Content-Encoding", "gzip");
+  server.sendHeader("Vary", "Accept-Encoding");
+  server.send_P(200, "text/html", (PGM_P)PAGE_HTML_GZ, PAGE_HTML_GZ_LEN);
+}
 
 static void handle_status() {
   JsonDocument d;
@@ -291,7 +295,12 @@ static void style_el_json(JsonObject o, const ElementStyle& e) {
 
 static void fill_style_json(JsonDocument& d, const AltStyle& s) {
   JsonArray fonts = d["fonts"].to<JsonArray>();
-  for (uint8_t i = 0; i < vlw_font_count(); i++) fonts.add(vlw_font_name(i));
+  JsonArray font_ids = d["font_ids"].to<JsonArray>();
+  for (uint8_t i = 0; i < vlw_font_count(); i++) {
+    uint8_t id = vlw_font_id_at(i);
+    fonts.add(vlw_font_name(id));
+    font_ids.add(id);
+  }
   style_el_json(d["clock"].to<JsonObject>(), s.el[EL_CLOCK]);
   style_el_json(d["seconds"].to<JsonObject>(), s.el[EL_SECONDS]);
   style_el_json(d["date"].to<JsonObject>(), s.el[EL_DATE]);

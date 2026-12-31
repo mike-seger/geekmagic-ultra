@@ -2,15 +2,29 @@
 
 #include <LittleFS.h>
 
+#include "assets/automate_fonts.h"
+
 struct StockFontInfo {
   const char* name;
   uint16_t ref0_height;
+  uint8_t id;
 };
 
 static const StockFontInfo FONTS[STOCK_FONT_COUNT] = {
-    {"DX60", 43}, {"AF120", 92}, {"AF80", 61}, {"AF40", 31},
-    {"DD120", 77}, {"Alibaba20", 14}, {"apps", 21},
+    {"DX60", 43, STOCK_DX60},
+    {"DD120", 77, STOCK_DD120},
+    {"Alibaba20", 14, STOCK_ALIBABA20},
+    {"apps", 21, STOCK_APPS},
+    {"AutomateRegular", 43, STOCK_AUTOMATE_REGULAR},
+    {"AutomateLight", 43, STOCK_AUTOMATE_LIGHT},
 };
+
+static const StockFontInfo* font_info(uint8_t id) {
+  for (uint8_t i = 0; i < STOCK_FONT_COUNT; i++) {
+    if (FONTS[i].id == id) return &FONTS[i];
+  }
+  return nullptr;
+}
 
 static const uint8_t MAX_GLYPHS = 24;
 static const uint8_t ROWBUF_W = 128;
@@ -19,14 +33,21 @@ static uint16_t s_row[ROWBUF_W];
 
 uint8_t vlw_font_count() { return STOCK_FONT_COUNT; }
 
+uint8_t vlw_font_id_at(uint8_t index) {
+  return index < STOCK_FONT_COUNT ? FONTS[index].id : STOCK_DX60;
+}
+
+bool vlw_font_valid(uint8_t id) { return font_info(id) != nullptr; }
+
 const char* vlw_font_name(uint8_t id) {
-  return id < STOCK_FONT_COUNT ? FONTS[id].name : FONTS[0].name;
+  const StockFontInfo* info = font_info(id);
+  return info ? info->name : FONTS[0].name;
 }
 
 int8_t vlw_font_id(const char* name) {
   if (!name) return -1;
   for (uint8_t i = 0; i < STOCK_FONT_COUNT; i++) {
-    if (!strcmp(name, FONTS[i].name)) return (int8_t)i;
+    if (!strcmp(name, FONTS[i].name)) return (int8_t)FONTS[i].id;
   }
   return -1;
 }
@@ -35,16 +56,10 @@ static uint32_t be32(const uint8_t* p) {
   return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
 }
 
-static bool open_font(uint8_t fid, File& f) {
-  if (fid >= STOCK_FONT_COUNT) return false;
-  char path[24];
-  snprintf(path, sizeof(path), "/%s.vlw", FONTS[fid].name);
-  f = LittleFS.open(path, "r");
-  return (bool)f;
-}
-
 struct GlyphInfo {
   uint32_t bmOff;
+  const uint8_t* rle;
+  uint16_t rleLen;
   int16_t dy, dx;
   uint16_t adv;
   uint8_t gw, gh;
@@ -52,9 +67,75 @@ struct GlyphInfo {
   bool found;
 };
 
-static bool collect_glyphs(File& f, uint8_t fid, const uint16_t* chars, GlyphInfo* glyphs,
-                           uint8_t n, bool only_missing) {
-  (void)only_missing;
+static const EmbeddedFont* embedded_font(uint8_t fid) {
+  switch (fid) {
+    case STOCK_AUTOMATE_REGULAR:
+      return &automate_regular_font;
+    case STOCK_AUTOMATE_LIGHT:
+      return &automate_light_font;
+    default:
+      return nullptr;
+  }
+}
+
+struct FontHandle {
+  File file;
+  bool embedded;
+  EmbeddedFont ef;
+};
+
+static bool open_font(uint8_t fid, FontHandle& h) {
+  const StockFontInfo* info = font_info(fid);
+  if (!info) return false;
+  if (const EmbeddedFont* p = embedded_font(fid)) {
+    memcpy_P(&h.ef, p, sizeof(EmbeddedFont));
+    h.embedded = true;
+    return true;
+  }
+  h.embedded = false;
+  char path[24];
+  snprintf(path, sizeof(path), "/%s.vlw", info->name);
+  h.file = LittleFS.open(path, "r");
+  return (bool)h.file;
+}
+
+static void close_font(FontHandle& h) {
+  if (!h.embedded) h.file.close();
+}
+
+static bool all_glyphs_found(const uint16_t* chars, const GlyphInfo* glyphs, uint8_t n) {
+  for (uint8_t j = 0; j < n; j++) {
+    if (chars[j] != ' ' && !glyphs[j].found) return false;
+  }
+  return true;
+}
+
+static bool collect_glyphs(FontHandle& h, uint8_t fid, const uint16_t* chars, GlyphInfo* glyphs,
+                           uint8_t n) {
+  if (h.embedded) {
+    for (uint8_t i = 0; i < h.ef.count; i++) {
+      EmbeddedGlyph eg;
+      memcpy_P(&eg, &h.ef.glyphs[i], sizeof(EmbeddedGlyph));
+      for (uint8_t j = 0; j < n; j++) {
+        if (chars[j] == ' ' || glyphs[j].found) continue;
+        if (chars[j] == eg.u) {
+          glyphs[j].bmOff = 0;
+          glyphs[j].rle = h.ef.bitmap + eg.off;
+          glyphs[j].rleLen = eg.len;
+          glyphs[j].gw = eg.gw;
+          glyphs[j].gh = eg.gh;
+          glyphs[j].adv = eg.adv;
+          glyphs[j].dy = eg.dy;
+          glyphs[j].dx = eg.dx;
+          glyphs[j].fid = fid;
+          glyphs[j].found = true;
+        }
+      }
+      if (all_glyphs_found(chars, glyphs, n)) break;
+    }
+    return true;
+  }
+  File& f = h.file;
   uint8_t hdr[24];
   if (!f || !f.seek(0) || f.read(hdr, 24) != 24) return false;
   uint32_t gcount = be32(hdr);
@@ -85,16 +166,34 @@ static bool collect_glyphs(File& f, uint8_t fid, const uint16_t* chars, GlyphInf
       }
     }
     bmOff += (uint32_t)((uint32_t)gw * (uint32_t)gh);
-    bool all_found = true;
-    for (uint8_t j = 0; j < n; j++) {
-      if (chars[j] != ' ' && !glyphs[j].found) {
-        all_found = false;
-        break;
-      }
-    }
-    if (all_found) break;
+    if (all_glyphs_found(chars, glyphs, n)) break;
   }
   return true;
+}
+
+static bool unpack_packbits(const uint8_t* src, uint16_t len, uint8_t* dst, uint32_t out_len) {
+  uint32_t i = 0, o = 0;
+  while (i < len) {
+    int8_t c = (int8_t)pgm_read_byte(src + i++);
+    if (c >= 0) {
+      uint32_t n = (uint32_t)c + 1;
+      if (n > (uint32_t)(len - i) || n > out_len - o) return false;
+      for (uint32_t k = 0; k < n; k++) dst[o++] = pgm_read_byte(src + i + k);
+      i += n;
+    } else if (c != -128) {
+      if (i >= len) return false;
+      uint32_t n = (uint32_t)(1 - c);
+      if (n > out_len - o) return false;
+      uint8_t v = pgm_read_byte(src + i++);
+      for (uint32_t k = 0; k < n; k++) dst[o++] = v;
+    }
+  }
+  return o == out_len;
+}
+
+static bool load_glyph(FontHandle& h, const GlyphInfo& g, uint8_t* out, uint32_t bytes) {
+  if (g.rle) return unpack_packbits(g.rle, g.rleLen, out, bytes);
+  return h.file && h.file.seek(g.bmOff) && h.file.read(out, bytes) == (int)bytes;
 }
 
 static uint16_t decode_utf8(const char*& p) {
@@ -142,7 +241,7 @@ static uint8_t sample_alpha(const uint8_t* src, uint32_t sw, uint32_t sh, int32_
 static int16_t render_styled(TFT_eSPI* tft, uint8_t font, uint8_t size, uint8_t weight,
                              int16_t x, int16_t y_top, const char* str, uint16_t color,
                              uint16_t bg, bool draw) {
-  if (!str || !str[0] || font >= STOCK_FONT_COUNT || size == 0) return 0;
+  if (!str || !str[0] || !vlw_font_valid(font) || size == 0) return 0;
   uint8_t n = 0;
   uint16_t chars[MAX_GLYPHS];
   const char* p = str;
@@ -151,12 +250,12 @@ static int16_t render_styled(TFT_eSPI* tft, uint8_t font, uint8_t size, uint8_t 
     chars[n++] = decode_utf8(p);
   }
   GlyphInfo glyphs[MAX_GLYPHS];
-  for (uint8_t i = 0; i < n; i++) glyphs[i] = GlyphInfo{0, 0, 0, 0, 0, 0, 0, false};
+  for (uint8_t i = 0; i < n; i++) glyphs[i] = GlyphInfo{0, nullptr, 0, 0, 0, 0, 0, 0, 0, false};
 
-  File fp, ff;
+  FontHandle fp, ff;
   if (!open_font(font, fp)) return -1;
-  if (!collect_glyphs(fp, font, chars, glyphs, n, false)) {
-    fp.close();
+  if (!collect_glyphs(fp, font, chars, glyphs, n)) {
+    close_font(fp);
     return -1;
   }
 
@@ -171,7 +270,7 @@ static int16_t render_styled(TFT_eSPI* tft, uint8_t font, uint8_t size, uint8_t 
   if (missing && font != STOCK_ALIBABA20) {
     if (open_font(STOCK_ALIBABA20, ff)) {
       has_ff = true;
-      collect_glyphs(ff, STOCK_ALIBABA20, chars, glyphs, n, true);
+      collect_glyphs(ff, STOCK_ALIBABA20, chars, glyphs, n);
     }
   }
 
@@ -187,7 +286,8 @@ static int16_t render_styled(TFT_eSPI* tft, uint8_t font, uint8_t size, uint8_t 
       cx += space_adv(size);
       continue;
     }
-    uint16_t refh = FONTS[g.fid].ref0_height;
+    const StockFontInfo* gi = font_info(g.fid);
+    uint16_t refh = gi ? gi->ref0_height : FONTS[0].ref0_height;
     uint32_t sfp = ((uint32_t)size * 256 + refh / 2) / refh;
     uint32_t dw = ((uint32_t)g.gw * sfp + 128) >> 8;
     if (dw < 1) dw = 1;
@@ -221,9 +321,8 @@ static int16_t render_styled(TFT_eSPI* tft, uint8_t font, uint8_t size, uint8_t 
     uint32_t cell_w = adv + (weight ? 1 : 0);
     bool can_draw = draw && gx > -200 && top > -200 && cell_w <= ROWBUF_W;
     if (can_draw) {
-      File& f = (g.fid == font) ? fp : ff;
-      if (bytes > sizeof(s_raw) || !f || !f.seek(g.bmOff) ||
-          f.read(s_raw, bytes) != (int)bytes) {
+      FontHandle& fh = (g.fid == font) ? fp : ff;
+      if (bytes > sizeof(s_raw) || !load_glyph(fh, g, s_raw, bytes)) {
         can_draw = false;
       }
     }
@@ -261,8 +360,8 @@ static int16_t render_styled(TFT_eSPI* tft, uint8_t font, uint8_t size, uint8_t 
     }
     cx += (int16_t)adv;
   }
-  fp.close();
-  if (has_ff) ff.close();
+  close_font(fp);
+  if (has_ff) close_font(ff);
   int16_t width = (int16_t)(cx - x);
   if (weight) width++;
   return width;

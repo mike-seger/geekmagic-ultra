@@ -19,7 +19,7 @@ static const ElementStyle DEFAULTS[EL_COUNT] = {
     {STOCK_DX60, 58, 0, 0xFFFF},      // clock (hour)
     {STOCK_DX60, 24, 0, 0x8EDF},      // seconds
     {STOCK_DX60, 15, 0, 0x3FED},      // date numbers
-    {STOCK_ALIBABA20, 15, 0, 0x3FED}, // weekday / day names
+    {STOCK_APPS, 15, 0, 0x3FED},      // weekday / day names
     {STOCK_DX60, 13, 0, 0xF527},      // high temperature
     {STOCK_DX60, 13, 0, 0x8EDF},      // low temperature
     {STOCK_DX60, 13, 0, 0xFFFF},      // current temperature
@@ -75,7 +75,7 @@ void style_get_defaults(AltStyle& out) {
 void style_validate() {
   for (uint8_t i = 0; i < EL_COUNT; i++) {
     ElementStyle& e = g_style.el[i];
-    if (e.font >= vlw_font_count()) e.font = 0;
+    if (!vlw_font_valid(e.font)) e.font = STOCK_DX60;
     if (e.size < MIN_SIZE[i]) e.size = MIN_SIZE[i];
     if (e.size > MAX_SIZE[i]) e.size = MAX_SIZE[i];
     e.weight = e.weight ? 1 : 0;

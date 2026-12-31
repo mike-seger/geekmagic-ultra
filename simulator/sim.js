@@ -12,8 +12,10 @@
 
   const WD = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
   const FONT_ORDER = SIM_ASSETS.fontOrder;
-  const FONT_INDEX = Object.fromEntries(FONT_ORDER.map((n, i) => [n, i]));
-  const REF0 = { DX60: 43, AF120: 92, AF80: 61, AF40: 31, DD120: 77, Alibaba20: 14, apps: 21 };
+  const FONT_IDS = SIM_ASSETS.fontIds || FONT_ORDER.map((_, i) => i);
+  const FONT_BY_ID = Object.fromEntries(FONT_IDS.map((id, i) => [id, FONT_ORDER[i]]));
+  const FONT_ID = Object.fromEntries(FONT_ORDER.map((n, i) => [n, FONT_IDS[i]]));
+  const REF0 = { DX60: 43, DD120: 77, Alibaba20: 14, apps: 21, AutomateRegular: 43, AutomateLight: 43 };
 
   const STYLE_DEFS = [
     { key: 'clock', label: 'Clock', min: 20, max: 58, accent: true },
@@ -28,7 +30,7 @@
     clock:   { "f": 4, "s": 52, "w": 0, "c": 63488 },
     seconds: { "f": 4, "s": 42, "w": 0, "c": 59423 },
     date:    { "f": 6, "s": 15, "w": 0, "c": 65504 },
-    day:     { "f": 5, "s": 15, "w": 0, "c": 65504 },
+    day:     { "f": 6, "s": 15, "w": 0, "c": 65504 },
     high:    { "f": 4, "s": 16, "w": 0, "c": 62759 },
     low:     { "f": 4, "s": 16, "w": 0, "c": 36575 },
     curtemp: { "f": 4, "s": 15, "w": 0, "c": 65535 },
@@ -91,7 +93,8 @@
   function normalizeStyle(st) {
     for (const d of STYLE_DEFS) {
       const e = st[d.key] || (st[d.key] = clone(STYLE_DEFAULT[d.key]));
-      e.f = clamp(parseInt(e.f, 10) || 0, 0, FONT_ORDER.length - 1);
+      const fid = parseInt(e.f, 10) || 0;
+      e.f = FONT_BY_ID[fid] ? fid : FONT_ID.DX60;
       e.s = clamp(parseInt(e.s, 10) || 13, d.min, d.max);
       e.w = e.w ? 1 : 0;
       e.c = clamp(parseInt(e.c, 10) || 0, 0, 0xFFFF);
@@ -179,7 +182,7 @@
   // ---------------------------------------------------------------- assets
 
   const fontCache = new Map();
-  const iconCache = { current: [], forecast: [] };
+  const iconCache = [];
 
   function b64Bytes(b64) {
     const bin = atob(b64);
@@ -188,8 +191,8 @@
     return out;
   }
 
-  function getFont(index) {
-    const name = FONT_ORDER[index] || FONT_ORDER[0];
+  function getFont(fontId) {
+    const name = FONT_BY_ID[fontId] || FONT_ORDER[0];
     if (fontCache.has(name)) return fontCache.get(name);
     const bytes = b64Bytes(SIM_ASSETS.fonts[name]);
     const dv = new DataView(bytes.buffer);
@@ -212,9 +215,9 @@
     return f;
   }
 
-  function getIcon(kind, idx) {
-    const raw = SIM_ASSETS[kind][idx] || SIM_ASSETS[kind][0];
-    if (!iconCache[kind][idx]) {
+  function getIcon(idx) {
+    const raw = SIM_ASSETS.weather[idx] || SIM_ASSETS.weather[0];
+    if (!iconCache[idx]) {
       const bytes = b64Bytes(raw.runs);
       const runs = new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2);
       const pixels = new Uint16Array(raw.w * raw.h);
@@ -230,13 +233,13 @@
           px += count;
         }
       }
-      iconCache[kind][idx] = { w: raw.w, h: raw.h, pixels };
+      iconCache[idx] = { w: raw.w, h: raw.h, pixels };
     }
-    return iconCache[kind][idx];
+    return iconCache[idx];
   }
 
-  function drawIcon(kind, idx, x, y, size, bg) {
-    const ic = getIcon(kind, idx);
+  function drawIcon(idx, x, y, size, bg) {
+    const ic = getIcon(idx);
     size = clamp(Math.round(size), 1, 128);
     for (let ty = 0; ty < size; ty++) {
       const sy = Math.floor(((2 * ty + 1) * ic.h) / (2 * size));
@@ -253,7 +256,7 @@
   function renderStyled(draw, fontId, size, weight, x, yTop, str, color, bg) {
     if (!str || !str.length || size <= 0) return 0;
     const primary = getFont(fontId);
-    const fallback = fontId === FONT_INDEX.Alibaba20 ? null : getFont(FONT_INDEX.Alibaba20);
+    const fallback = fontId === FONT_ID.Alibaba20 ? null : getFont(FONT_ID.Alibaba20);
     const rowPx = new Uint16Array(128);
     let cx = x;
     for (const ch of str) {
@@ -261,9 +264,9 @@
       if (u === 32) { cx += spaceAdv(size); continue; }
       let g = primary.glyphs.get(u);
       let fid = fontId;
-      if (!g && fallback) { g = fallback.glyphs.get(u); fid = FONT_INDEX.Alibaba20; }
+      if (!g && fallback) { g = fallback.glyphs.get(u); fid = FONT_ID.Alibaba20; }
       if (!g) { cx += spaceAdv(size); continue; }
-      const refh = REF0[FONT_ORDER[fid]];
+      const refh = REF0[FONT_BY_ID[fid] || FONT_ORDER[0]];
       const sfp = Math.floor((size * 256 + Math.floor(refh / 2)) / refh);
       const dw = Math.max(1, (g.gw * sfp + 128) >> 8);
       if (dw > 128) { cx += spaceAdv(size); continue; }
@@ -520,8 +523,7 @@
       let iconY = Math.floor(areaY0 + (areaH - iconSize) / 2);
       if (iconY < y0 + 1) iconY = y0 + 1;
       if (iconY + iconSize - 1 > y1) iconY = y1 - iconSize + 1;
-      if (i === 0) drawIcon('current', weather.curIcon || 0, iconX, iconY, iconSize, bg);
-      else drawIcon('forecast', weather.days[i].icon, iconX, iconY, iconSize, bg);
+      drawIcon(i === 0 ? (weather.curIcon || 0) : weather.days[i].icon, iconX, iconY, iconSize, bg);
     }
     for (let i = 0; i < 4; i++) {
       const x0 = L.cellLeft[i & 1], y0 = L.cellTop[i >> 1], y1 = L.cellBottom[i >> 1];
@@ -553,7 +555,7 @@
   function renderMessage(lines) {
     const bg = state.style.bg;
     fillScreen(bg);
-    const f = FONT_INDEX.Alibaba20;
+    const f = FONT_ID.Alibaba20;
     let y = 84;
     for (const line of lines) {
       if (!line) continue;
@@ -720,7 +722,7 @@
     let rows = '';
     for (const d of STYLE_DEFS) {
       const e = state.style[d.key];
-      const opts = fonts.map((n, i) => `<option value="${i}"${i === e.f ? ' selected' : ''}>${n}</option>`).join('');
+      const opts = fonts.map((n, i) => { const id = FONT_IDS[i]; return `<option value="${id}"${id === e.f ? ' selected' : ''}>${n}</option>`; }).join('');
       rows += `<tr>
         <td>${d.label}</td>
         <td><select data-el="${d.key}" data-prop="f">${opts}</select></td>

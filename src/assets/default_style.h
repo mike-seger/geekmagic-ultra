@@ -4,9 +4,9 @@
 static const char STYLE_DEFAULT_JSON[] = R"JSON(
 {
   "clock":   { "f": 4, "s": 52, "w": 0, "c": 63488 },
-  "seconds": { "f": 4, "s": 36, "w": 0, "c": 59423 },
-  "date":    { "f": 6, "s": 15, "w": 0, "c": 65504 },
-  "day":     { "f": 5, "s": 15, "w": 0, "c": 65504 },
+  "seconds": { "f": 4, "s": 28, "w": 0, "c": 59423 },
+  "date":    { "f": 5, "s": 14, "w": 0, "c": 65504 },
+  "day":     { "f": 5, "s": 14, "w": 0, "c": 65504 },
   "high":    { "f": 4, "s": 16, "w": 0, "c": 62759 },
   "low":     { "f": 4, "s": 16, "w": 0, "c": 36575 },
   "curtemp": { "f": 4, "s": 15, "w": 0, "c": 65535 },
@@ -14,7 +14,7 @@ static const char STYLE_DEFAULT_JSON[] = R"JSON(
   "border": 4878,
   "bg": 0,
   "cur_icon": 48,
-  "fc_icon": 50,
+  "fc_icon": 64,
   "bottom_margin": 2
 }
 )JSON";

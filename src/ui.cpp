@@ -359,14 +359,10 @@ void ui_set_brightness(uint8_t pct) {
   analogWrite(TFT_BL, 255 - duty);  // backlight is active low
 }
 
-static int16_t msg_text_width(const char* str) {
-  int16_t w = vlw_text_width(STOCK_ALIBABA20, 13, 0, str);
-  return w >= 0 ? w : text_width(font_small, str);
-}
+static int16_t msg_text_width(const char* str) { return text_width(font_small, str); }
 
 static void msg_text_draw(const char* str, int16_t x, int16_t y) {
-  int16_t w = vlw_draw_text(tft, STOCK_ALIBABA20, 13, 0, x, y, str, 0xFFFF, g_style.bg);
-  if (w < 0) draw_text(font_small, x, y, str, 0xFFFF);
+  draw_text(font_small, x, y, str, 0xFFFF);
 }
 
 void ui_show_message(const char* l1, const char* l2, const char* l3) {
@@ -519,7 +515,6 @@ static void draw_cell_icon(const WeatherData& w, int i, const UiLayout& L, int16
   int y0 = L.cell_top[i >> 1];
   int y1 = L.cell_bottom[i >> 1];
   int ic_size = i == 0 ? g_style.cur_icon_size : g_style.fc_icon_size;
-  const IconRle* table = i == 0 ? ICONS_CURRENT : ICONS_FORECAST;
   uint8_t idx = i == 0 ? w.cur_icon : w.days[i].icon;
   int16_t area_x0 = x0 + 4 + text_col_w + 4;
   int16_t area_x1 = x1;
@@ -544,7 +539,7 @@ static void draw_cell_icon(const WeatherData& w, int i, const UiLayout& L, int16
   int16_t icon_y = area_y0 + (area_h - ic_size) / 2;
   if (icon_y < y0 + 1) icon_y = y0 + 1;
   if (icon_y + ic_size - 1 > y1) icon_y = y1 - ic_size + 1;
-  draw_icon_rle(table, idx, icon_x, icon_y, (uint8_t)ic_size, g_style.bg);
+  draw_icon_rle(ICONS_WEATHER, idx, icon_x, icon_y, (uint8_t)ic_size, g_style.bg);
 }
 
 static void draw_high_low(const WeatherData& w, int i, const UiLayout& L) {

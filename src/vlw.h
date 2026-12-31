@@ -2,18 +2,21 @@
 #include <Arduino.h>
 #include <TFT_eSPI.h>
 
+// Sparse legacy IDs keep existing /style.json font indexes valid.
 enum StockFontId {
   STOCK_DX60 = 0,
-  STOCK_AF120,
-  STOCK_AF80,
-  STOCK_AF40,
-  STOCK_DD120,
-  STOCK_ALIBABA20,
-  STOCK_APPS,
-  STOCK_FONT_COUNT
+  STOCK_DD120 = 4,
+  STOCK_ALIBABA20 = 5,
+  STOCK_APPS = 6,
+  STOCK_AUTOMATE_REGULAR = 7,
+  STOCK_AUTOMATE_LIGHT = 8,
 };
 
+constexpr uint8_t STOCK_FONT_COUNT = 6;
+
 uint8_t vlw_font_count();
+uint8_t vlw_font_id_at(uint8_t index);
+bool vlw_font_valid(uint8_t id);
 const char* vlw_font_name(uint8_t id);
 int8_t vlw_font_id(const char* name);
 
