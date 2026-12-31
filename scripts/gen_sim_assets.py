@@ -22,8 +22,9 @@ FONT_IDS = [0, 4, 5, 6, 7, 8]
 def parse_icons():
     text = ICONS_H.read_text()
     arrays = {}
-    for m in re.finditer(r"static const uint16_t (icon_\w+)\[\] PROGMEM = \{(.*?)\};", text, re.S):
-        nums = [int(x) for x in re.findall(r"\d+", m.group(2))]
+    for m in re.finditer(r"static const uint8_t (icon_\w+)\[\] PROGMEM = \{(.*?)\};", text, re.S):
+        nums = [int(x, 16) if x.lower().startswith("0x") else int(x)
+                for x in re.findall(r"0[xX][0-9a-fA-F]+|\d+", m.group(2))]
         arrays[m.group(1)] = nums
 
     def table(name):
@@ -32,8 +33,7 @@ def parse_icons():
         rows = []
         for tm in re.finditer(r"\{\s*(\d+)\s*,\s*(\d+)\s*,\s*(\w+)\s*,\s*(\d+)\s*\}", m.group(1)):
             w, h, var, nruns = int(tm.group(1)), int(tm.group(2)), tm.group(3), int(tm.group(4))
-            vals = arrays[var][: nruns * 2]
-            raw = struct.pack("<" + "H" * len(vals), *vals)
+            raw = bytes(arrays[var][: nruns * 3])
             rows.append({"w": w, "h": h, "runs": base64.b64encode(raw).decode("ascii")})
         return rows
 

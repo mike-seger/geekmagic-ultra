@@ -93,7 +93,7 @@ static UiRect g_sec_rect = {0, 0, 0, 0};
 static bool g_ui_ready = false;
 static uint16_t g_glyph_buf[24 * 43];
 static uint16_t g_icon_row[128];
-static uint16_t g_icon_src[64];
+static uint16_t g_icon_rows[2][64];
 
 static const char* WD[7] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
 
@@ -299,44 +299,90 @@ static int16_t styled_draw_px(uint8_t el, uint8_t px, int16_t x, int16_t y_top, 
   return x + w;
 }
 
+static uint16_t mix565(uint16_t c00, uint16_t c10, uint16_t c01, uint16_t c11,
+                       uint16_t wx, uint16_t wy) {
+  uint32_t r0 = ((c00 >> 11) & 0x1F) * (256 - wx) + ((c10 >> 11) & 0x1F) * wx;
+  uint32_t r1 = ((c01 >> 11) & 0x1F) * (256 - wx) + ((c11 >> 11) & 0x1F) * wx;
+  uint32_t g0 = ((c00 >> 5) & 0x3F) * (256 - wx) + ((c10 >> 5) & 0x3F) * wx;
+  uint32_t g1 = ((c01 >> 5) & 0x3F) * (256 - wx) + ((c11 >> 5) & 0x3F) * wx;
+  uint32_t b0 = (c00 & 0x1F) * (256 - wx) + (c10 & 0x1F) * wx;
+  uint32_t b1 = (c01 & 0x1F) * (256 - wx) + (c11 & 0x1F) * wx;
+  uint32_t r = (r0 * (256 - wy) + r1 * wy) >> 16;
+  uint32_t g = (g0 * (256 - wy) + g1 * wy) >> 16;
+  uint32_t b = (b0 * (256 - wy) + b1 * wy) >> 16;
+  return (uint16_t)((r << 11) | (g << 5) | b);
+}
+
+struct IconReader {
+  const uint8_t* runs;
+  uint16_t nruns;
+  uint16_t idx;
+  uint16_t left;
+  uint16_t px;
+};
+
+static void decode_icon_row(IconReader& r, uint16_t* out, uint16_t w, uint16_t bg) {
+  uint16_t x = 0;
+  while (x < w) {
+    if (r.left == 0) {
+      if (r.idx >= r.nruns) {
+        while (x < w) out[x++] = bg;
+        return;
+      }
+      const uint8_t* p = r.runs + (uint32_t)r.idx * 3;
+      r.idx++;
+      uint32_t v = (uint32_t)pgm_read_byte(p) | ((uint32_t)pgm_read_byte(p + 1) << 8) |
+                   ((uint32_t)pgm_read_byte(p + 2) << 16);
+      r.left = (uint16_t)((v >> 20) & 0x0F);
+      uint8_t a4 = (uint8_t)((v >> 16) & 0x0F);
+      uint16_t c = (uint16_t)(v & 0xFFFF);
+      r.px = a4 ? blend565(c, bg, (uint8_t)(a4 * 17)) : bg;
+    }
+    uint16_t n = r.left;
+    if (n > (uint16_t)(w - x)) n = (uint16_t)(w - x);
+    for (uint16_t k = 0; k < n; k++) out[x + k] = r.px;
+    x += n;
+    r.left -= n;
+  }
+}
+
 static void draw_icon_rle(const IconRle* table, uint8_t idx, int16_t x, int16_t y, uint8_t size,
                           uint16_t bg) {
   IconRle icon;
   memcpy_P(&icon, &table[idx], sizeof(IconRle));
   if (size < 1) return;
   if (size > sizeof(g_icon_row) / sizeof(g_icon_row[0])) size = sizeof(g_icon_row) / sizeof(g_icon_row[0]);
+  if (icon.w == 0 || icon.h == 0 || icon.w > 64 || icon.h > 64) return;
 
-  // RLE layout: flat list of (count, color565) pairs emitted per row.
-  // A color of 0 means transparent (screen background stays visible).
-  uint16_t run = 0;
-  int16_t ty = 0;
-  for (uint16_t sy = 0; sy < icon.h; sy++) {
-    uint16_t px = 0;
-    while (px < icon.w) {
-      uint16_t count = pgm_read_word(icon.runs + run * 2);
-      uint16_t color = pgm_read_word(icon.runs + run * 2 + 1);
-      run++;
-      if (px + count > icon.w) count = icon.w - px;
-      for (uint16_t k = 0; k < count && px + k < sizeof(g_icon_src) / sizeof(g_icon_src[0]); k++) {
-        g_icon_src[px + k] = color;
-      }
-      px += count;
+  // RLE runs are continuous across rows; each 24-bit run is
+  // count(4) | alpha(4) | rgb565(16).  Rows are composited against
+  // bg while decoding, then sampled bilinearly at the target size.
+  IconReader reader = {icon.runs, icon.nruns, 0, 0, 0};
+  int16_t decoded = 0;
+  const int32_t maxfx = (int32_t)(icon.w - 1) * 256;
+  const int32_t maxfy = (int32_t)(icon.h - 1) * 256;
+  for (int16_t ty = 0; ty < size; ty++) {
+    int32_t fy = ((int32_t)(2 * ty + 1) * icon.h * 128) / size - 128;
+    if (fy < 0) fy = 0;
+    if (fy > maxfy) fy = maxfy;
+    uint16_t y0 = (uint16_t)(fy >> 8);
+    uint16_t y1 = y0 + 1 < icon.h ? (uint16_t)(y0 + 1) : (uint16_t)(icon.h - 1);
+    while (decoded <= (int16_t)y1) {
+      decode_icon_row(reader, g_icon_rows[decoded & 1], icon.w, bg);
+      decoded++;
     }
-    while (ty < size && ((uint32_t)(2 * ty + 1) * icon.h) / (2 * size) == sy) {
-      for (uint16_t tx = 0; tx < size; tx++) {
-        uint16_t sx = (uint16_t)(((uint32_t)(2 * tx + 1) * icon.w) / (2 * size));
-        if (sx >= icon.w) sx = icon.w - 1;
-        uint16_t c = g_icon_src[sx];
-        g_icon_row[tx] = c ? c : bg;
-      }
-      tft.pushImage(x, y + ty, size, 1, g_icon_row);
-      ty++;
+    const uint16_t* row0 = g_icon_rows[y0 & 1];
+    const uint16_t* row1 = g_icon_rows[y1 & 1];
+    uint16_t wy = (uint16_t)(fy & 255);
+    for (uint16_t tx = 0; tx < size; tx++) {
+      int32_t fx = ((int32_t)(2 * tx + 1) * icon.w * 128) / size - 128;
+      if (fx < 0) fx = 0;
+      if (fx > maxfx) fx = maxfx;
+      uint16_t x0 = (uint16_t)(fx >> 8);
+      uint16_t x1 = x0 + 1 < icon.w ? (uint16_t)(x0 + 1) : (uint16_t)(icon.w - 1);
+      g_icon_row[tx] = mix565(row0[x0], row0[x1], row1[x0], row1[x1], (uint16_t)(fx & 255), wy);
     }
-  }
-  while (ty < size) {
-    for (uint16_t tx = 0; tx < size; tx++) g_icon_row[tx] = bg;
     tft.pushImage(x, y + ty, size, 1, g_icon_row);
-    ty++;
   }
 }
 

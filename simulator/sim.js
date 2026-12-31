@@ -219,34 +219,63 @@
     const raw = SIM_ASSETS.weather[idx] || SIM_ASSETS.weather[0];
     if (!iconCache[idx]) {
       const bytes = b64Bytes(raw.runs);
-      const runs = new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2);
-      const pixels = new Uint16Array(raw.w * raw.h);
-      let run = 0;
-      for (let row = 0; row < raw.h; row++) {
-        let px = 0;
-        while (px < raw.w) {
-          const count = runs[run * 2];
-          const color = runs[run * 2 + 1];
-          run++;
-          const n = Math.min(count, raw.w - px);
-          if (color) pixels.fill(color, row * raw.w + px, row * raw.w + px + n);
-          px += count;
-        }
+      const pixels = new Uint32Array(raw.w * raw.h);
+      let px = 0;
+      for (let o = 0; o + 3 <= bytes.byteLength && px < pixels.length; o += 3) {
+        const v = bytes[o] | (bytes[o + 1] << 8) | (bytes[o + 2] << 16);
+        const count = (v >>> 20) & 0x0F;
+        const alpha = ((v >>> 16) & 0x0F) * 17;
+        const color = v & 0xFFFF;
+        const val = (alpha << 16) | color;
+        for (let k = 0; k < count && px < pixels.length; k++) pixels[px++] = val;
       }
       iconCache[idx] = { w: raw.w, h: raw.h, pixels };
     }
     return iconCache[idx];
   }
 
+  function mix565(c00, c10, c01, c11, wx, wy) {
+    const r0 = ((c00 >> 11) & 0x1F) * (256 - wx) + ((c10 >> 11) & 0x1F) * wx;
+    const r1 = ((c01 >> 11) & 0x1F) * (256 - wx) + ((c11 >> 11) & 0x1F) * wx;
+    const g0 = ((c00 >> 5) & 0x3F) * (256 - wx) + ((c10 >> 5) & 0x3F) * wx;
+    const g1 = ((c01 >> 5) & 0x3F) * (256 - wx) + ((c11 >> 5) & 0x3F) * wx;
+    const b0 = (c00 & 0x1F) * (256 - wx) + (c10 & 0x1F) * wx;
+    const b1 = (c01 & 0x1F) * (256 - wx) + (c11 & 0x1F) * wx;
+    const r = (r0 * (256 - wy) + r1 * wy) >> 16;
+    const g = (g0 * (256 - wy) + g1 * wy) >> 16;
+    const b = (b0 * (256 - wy) + b1 * wy) >> 16;
+    return (r << 11) | (g << 5) | b;
+  }
+
   function drawIcon(idx, x, y, size, bg) {
     const ic = getIcon(idx);
     size = clamp(Math.round(size), 1, 128);
+    const comp = new Uint16Array(ic.w * ic.h);
+    for (let i = 0; i < comp.length; i++) {
+      const v = ic.pixels[i];
+      const a = v >>> 16;
+      const c = v & 0xFFFF;
+      comp[i] = a ? blend565(c, bg, a) : bg;
+    }
+    const maxfx = (ic.w - 1) * 256;
+    const maxfy = (ic.h - 1) * 256;
     for (let ty = 0; ty < size; ty++) {
-      const sy = Math.floor(((2 * ty + 1) * ic.h) / (2 * size));
+      let fy = Math.floor(((2 * ty + 1) * ic.h * 128) / size) - 128;
+      if (fy < 0) fy = 0;
+      if (fy > maxfy) fy = maxfy;
+      const y0 = fy >> 8;
+      const y1 = Math.min(y0 + 1, ic.h - 1);
+      const wy = fy & 255;
       for (let tx = 0; tx < size; tx++) {
-        const sx = Math.floor(((2 * tx + 1) * ic.w) / (2 * size));
-        const c = ic.pixels[Math.min(sy, ic.h - 1) * ic.w + Math.min(sx, ic.w - 1)];
-        setPixel(x + tx, y + ty, c ? c : bg);
+        let fx = Math.floor(((2 * tx + 1) * ic.w * 128) / size) - 128;
+        if (fx < 0) fx = 0;
+        if (fx > maxfx) fx = maxfx;
+        const x0 = fx >> 8;
+        const x1 = Math.min(x0 + 1, ic.w - 1);
+        const wx = fx & 255;
+        setPixel(x + tx, y + ty, mix565(
+          comp[y0 * ic.w + x0], comp[y0 * ic.w + x1],
+          comp[y1 * ic.w + x0], comp[y1 * ic.w + x1], wx, wy));
       }
     }
   }

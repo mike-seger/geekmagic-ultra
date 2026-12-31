@@ -8,7 +8,7 @@ Inputs live in assets/stock/:
                      boot/status font subset (no runtime LittleFS use)
 
 Outputs:
-  - src/assets/icons.h : RGB565 run-length encoded icons
+  - src/assets/icons.h : RGB565+alpha run-length encoded icons
   - src/assets/fonts.h : embedded fallback message font subset (runtime UI
                          digits/letters load stock .vlw files from LittleFS)
 
@@ -28,8 +28,9 @@ OUT = ROOT / "src" / "assets"
 
 ICON_CODES = ["01", "02", "03", "04", "09", "10", "11", "13", "50"]
 ICON_SIZE = 64  # shared by current and forecast icons (scaled at runtime)
-ALPHA_THRESHOLD = 128  # source alpha below this is treated as transparent
-QUANT_BITS = 4     # per-channel posterisation; keeps RLE small, visually clean
+# 24-bit RLE run: count(4) | alpha(4) | rgb565(16)
+ICON_ALPHA_BITS = 4
+ICON_MAX_RUN = 15
 
 
 # --------------------------------------------------------------------------- vlw
@@ -96,6 +97,23 @@ def c_array(data: bytes) -> str:
 
 # ------------------------------------------------------------------------- icons
 
+def _pack_icon_pixel(r: int, g: int, b: int, a: int) -> int:
+    if a == 0:
+        return 0
+    max_a = (1 << ICON_ALPHA_BITS) - 1
+    aq = (a * max_a + 127) // 255
+    if aq == 0:
+        return 0
+    if a < 255:
+        r = min(255, (r * 255 + a // 2) // a)
+        g = min(255, (g * 255 + a // 2) // a)
+        b = min(255, (b * 255 + a // 2) // a)
+    color = ((r * 31 + 127) // 255) << 11
+    color |= ((g * 63 + 127) // 255) << 5
+    color |= (b * 31 + 127) // 255
+    return (aq << 16) | color
+
+
 def load_icon(path: Path, size: int):
     im = Image.open(path).convert("RGBA")
     # Premultiply alpha before resizing so transparent pixels don't darken edges.
@@ -113,46 +131,31 @@ def load_icon(path: Path, size: int):
         row = []
         for x in range(size):
             r, g, b, a = px[x, y]
-            if a < ALPHA_THRESHOLD:
-                row.append(None)  # transparent
-            else:
-                if a < 255:
-                    r = min(255, (r * 255 + a // 2) // a)
-                    g = min(255, (g * 255 + a // 2) // a)
-                    b = min(255, (b * 255 + a // 2) // a)
-                sh = 8 - QUANT_BITS
-                r = (r >> sh) << sh
-                g = (g >> sh) << sh
-                b = (b >> sh) << sh
-                row.append(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3))
+            row.append(_pack_icon_pixel(r, g, b, a))
         out.append(row)
     return out
 
 
 def rle_icon(path: Path, size: int):
-    pixels = load_icon(path, size)
-    runs = []  # (count, color565) per row; color 0 == transparent
-    for y in range(size):
-        x = 0
-        while x < size:
-            c = pixels[y][x]
-            n = 1
-            while x + n < size and pixels[y][x + n] == c:
-                n += 1
-            runs.append((n, 0 if c is None else c))
-            x += n
+    pixels = [v for row in load_icon(path, size) for v in row]
+    runs = []  # [count, packed alpha+rgb565], continuous across rows
+    for v in pixels:
+        if runs and runs[-1][0] < ICON_MAX_RUN and runs[-1][1] == v:
+            runs[-1][0] += 1
+        else:
+            runs.append([1, v])
     return runs
 
 
 def emit_icon_array(var: str, runs) -> str:
     flats = []
-    for n, c in runs:
-        flats.append(n)
-        flats.append(c)
+    for n, v in runs:
+        packed = (n << 20) | v
+        flats.extend((packed & 0xFF, (packed >> 8) & 0xFF, (packed >> 16) & 0xFF))
     body = []
     for i in range(0, len(flats), 12):
-        body.append("  " + ", ".join(str(v) for v in flats[i : i + 12]) + ",")
-    return f"static const uint16_t {var}[] PROGMEM = {{\n" + "\n".join(body) + "\n};\n"
+        body.append("  " + ", ".join(f"0x{b:02x}" for b in flats[i : i + 12]) + ",")
+    return f"static const uint8_t {var}[] PROGMEM = {{\n" + "\n".join(body) + "\n};\n"
 
 
 def gen_icons():
@@ -168,7 +171,7 @@ def gen_icons():
         "  WICON_10, WICON_11, WICON_13, WICON_50, WICON_COUNT",
         "};",
         "",
-        "struct IconRle { uint16_t w, h; const uint16_t* runs; uint16_t nruns; };",
+        "struct IconRle { uint16_t w, h; const uint8_t* runs; uint16_t nruns; };",
         "",
     ]
     total_bytes = 0
@@ -178,7 +181,7 @@ def gen_icons():
         runs = rle_icon(STOCK / "icons" / f"n{code}d.png", ICON_SIZE)
         parts.append(emit_icon_array(var, runs))
         rows.append((var, ICON_SIZE, len(runs)))
-        total_bytes += len(runs) * 4
+        total_bytes += len(runs) * 3
 
     out = ["static const IconRle ICONS_WEATHER[WICON_COUNT] PROGMEM = {"]
     for var, size, nruns in rows:

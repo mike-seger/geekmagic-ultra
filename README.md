@@ -16,7 +16,8 @@ Compared with the reference mock-up this build:
   steady at the bottom-left, shows the current temperature at the top-right with the
   same 4 px padding, and centers the current condition icon in the remaining space;
 - uses the **GeekMagic weather icons** (`n01d…n50d`, transparent 128×128 PNG sources in
-  `assets/stock/icons/`, run-length encoded into flash), not replacement clip art.
+  `assets/stock/icons/`, antialiased alpha + RGB565 run-length encoded into flash), not
+  replacement clip art.
   V9.0.55 ships a single day-icon set (no night variants); the firmware uses it, as does
   stock;
 - has no outer border/perimeter; only single 1px internal grid lines separate the clock
@@ -118,7 +119,8 @@ The build keeps the flash layout identical to the factory firmware so the stock 
   that earliest rescue path skips LittleFS/config and serves the OTA page with defaults.
 - OTA updater built in (`Update.begin(maxSketchSpace)` + `Update.end(true)`); it accepts
   the same combined eboot+app `.bin` as the stock updater.
-- Forecast icons are scaled/centered at runtime. Partial redraws overwrite each glyph's
+- Forecast icons are alpha-blended and bilinearly scaled/centered at runtime. Partial
+  redraws overwrite each glyph's
   full advance cell (background + text atomically) instead of clearing whole bands first,
   and only erase stale regions outside the new text (including variable-advance digits
   such as DD120's narrow `1`), so seconds, minute and date changes update without
@@ -159,8 +161,9 @@ Runtime UI text uses the device LittleFS `.vlw` fonts `DX60`, `DD120`, `Alibaba2
 `apps`, plus the embedded Automate fonts; the simulator bundles the same fonts.
 `scripts/gen_assets.py` produces:
 
-- `src/assets/icons.h` — RGB565 run-length encoded icons (4-bit/channel posterised,
-  transparent background; 9 icons at 64×64, scaled at runtime for current and forecast);
+- `src/assets/icons.h` — RGB565 + 4-bit alpha run-length encoded icons (24-bit runs:
+  count/alpha/RGB565; 9 icons at 64×64, composited and bilinearly scaled at runtime for
+  current and forecast);
 - `src/assets/fonts.h` — embedded boot/status font subset (printable ASCII; runtime
   digits/letters are rendered from the stock LittleFS `.vlw` files through `src/vlw.cpp`);
 - `src/assets/automate_fonts.h` — PackBits-compressed glyph data for the two Automate
