@@ -35,7 +35,7 @@ Geometry (240×240):
 |---|---|
 | Outer border | none (no rounded perimeter); internal grid lines are full-width/full-height |
 | Top / forecast divider | 1px horizontal line below the clock, dynamically at `y = time_y + clock_size + 7` where `time_y = 8 + date_line_height + 7` (with parity adjustment to keep both forecast rows equal); the baked style fits the date line to 20 px and uses a 52 px clock, giving `time_y=35` and divider `y=94` |
-| Date row (`DDD YYYY-MM-DD`) | `(8, 8)`, auto-scaled to fill the horizontal advance width (`x=8..232`) using the configured Date/Weekday fonts, weights, colours and size ratio (baked style: both `apps`, fitted to ~20 px); if its height changes at midnight the full layout redraws |
+| Date row (`DDD YYYY-MM-DD`) | `(8, 8)`, auto-scaled to fill the horizontal advance width (`x=8..232`) and centered within it using the configured Date/Weekday fonts, weights and size ratio, with the weekday drawn in the Date colour (baked style: both `apps`, fitted to ~20 px); if its height changes at midnight the full layout redraws |
 | Time (`HH:MM`, seconds) | `(8, time_y)`, stock configured clock font filling the full width up to `x=232` (baked style: 52 px DD120; white hour, green colon+minutes, magenta seconds); seconds bottom-aligned with the clock digits |
 | Bottom margin | configurable in Style (`bottom_margin`, default `2` px, range `0–20`); the grid ends above it at `y = 239 − margin` (default `y=237`) |
 | Forecast grid | below the divider to the grid bottom; 1px dividers at `x=120` and the midpoint of the grid area, adjusted so both rows have equal height (71 px each at the baked default style) |
@@ -165,6 +165,8 @@ Runtime UI text uses the device LittleFS `.vlw` fonts `DX60`, `DD120`, `Alibaba2
   digits/letters are rendered from the stock LittleFS `.vlw` files through `src/vlw.cpp`);
 - `src/assets/automate_fonts.h` — PackBits-compressed glyph data for the two Automate
   fonts (rasterized at 43 px digit height; digits, `:`, `-`, `°`, weekday/NOW letters).
+  The Automate `:` glyph is horizontally scaled by `AUTOMATE_COLON_SCALE` (0.5) in
+  `scripts/gen_assets.py`.
 
 Re-run with `python3 scripts/gen_assets.py` (needs Pillow; WOFF2 decoding falls back to
 `woff2_decompress` if Pillow's FreeType lacks Brotli) after changing sizes or sources.

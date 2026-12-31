@@ -7,12 +7,11 @@ import re
 import struct
 from pathlib import Path
 
-from font_convert import convert_font, to_vlw
-from gen_assets import AUTOMATE_CAP, AUTOMATE_CHARS, AUTOMATE_FONTS
+from font_convert import to_vlw
+from gen_assets import AUTOMATE_FONTS, load_automate_font
 
 ROOT = Path(__file__).resolve().parent.parent
 FONT_DIR = ROOT / "backup" / "geek-magic-2" / "http"
-STOCK_FONT_DIR = ROOT / "assets" / "stock" / "fonts"
 ICONS_H = ROOT / "src" / "assets" / "icons.h"
 OUT = ROOT / "simulator" / "assets.js"
 
@@ -47,7 +46,7 @@ def main():
         data = (FONT_DIR / f"{name}.vlw").read_bytes()
         fonts[name] = base64.b64encode(data).decode("ascii")
     for _, name, filename in AUTOMATE_FONTS:
-        font = convert_font(STOCK_FONT_DIR / filename, AUTOMATE_CAP, AUTOMATE_CHARS)
+        font = load_automate_font(filename)
         fonts[name] = base64.b64encode(to_vlw(font, name)).decode("ascii")
     icons = parse_icons()
     lines = [

@@ -93,6 +93,20 @@ def convert_font(path, cap: int, chars):
     return {"cap": cap, "px": px, "glyphs": glyphs}
 
 
+def scale_glyph_x(g: dict, factor: float) -> None:
+    """Scale one glyph bitmap and advance horizontally in place."""
+    gw, gh = g["gw"], g["gh"]
+    new_gw = max(1, round(gw * factor))
+    img = Image.frombytes("L", (gw, gh), g["bitmap"])
+    if new_gw != gw:
+        img = img.resize((new_gw, gh), Image.LANCZOS)
+    new_adv = max(1, round(g["adv"] * factor))
+    g["bitmap"] = img.tobytes()
+    g["gw"] = new_gw
+    g["adv"] = new_adv
+    g["dx"] = max(0, round((new_adv - new_gw) / 2))
+
+
 def to_vlw(font: dict, name: str) -> bytes:
     """Serialize converted glyphs in the TFT_eSPI VLW v11 layout."""
     glyphs = font["glyphs"]

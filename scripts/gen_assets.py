@@ -295,6 +295,7 @@ def gen_fonts():
 
 
 AUTOMATE_CAP = 43
+AUTOMATE_COLON_SCALE = 0.5
 AUTOMATE_CHARS = sorted(
     set("0123456789:-°" + "NOW" + "".join(("SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT")))
 )
@@ -304,8 +305,19 @@ AUTOMATE_FONTS = [
 ]
 
 
+def load_automate_font(filename: str):
+    from font_convert import convert_font, scale_glyph_x
+
+    font = convert_font(STOCK / "fonts" / filename, AUTOMATE_CAP, AUTOMATE_CHARS)
+    if AUTOMATE_COLON_SCALE != 1.0:
+        for g in font["glyphs"]:
+            if g["u"] == ord(":"):
+                scale_glyph_x(g, AUTOMATE_COLON_SCALE)
+    return font
+
+
 def gen_automate_fonts():
-    from font_convert import convert_font, packbits_encode
+    from font_convert import packbits_encode
 
     OUT.mkdir(parents=True, exist_ok=True)
     parts = [
@@ -333,7 +345,7 @@ def gen_automate_fonts():
         "",
     ]
     for var, name, filename in AUTOMATE_FONTS:
-        font = convert_font(STOCK / "fonts" / filename, AUTOMATE_CAP, AUTOMATE_CHARS)
+        font = load_automate_font(filename)
         comp = bytearray()
         recs = []
         for g in font["glyphs"]:

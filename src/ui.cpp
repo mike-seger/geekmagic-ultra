@@ -86,6 +86,7 @@ struct UiRect {
 
 static int16_t g_sec_x = 0;
 static int16_t g_sec_top = 0;
+static int16_t g_date_x = 0;
 static int16_t g_date_w = 0;
 static UiRect g_time_rect = {0, 0, 0, 0};
 static UiRect g_sec_rect = {0, 0, 0, 0};
@@ -276,6 +277,13 @@ static int16_t styled_width(uint8_t el, const char* str) {
   return text_width(fallback_font(el), str);
 }
 
+static int16_t styled_width_px(uint8_t el, uint8_t px, const char* str) {
+  const ElementStyle& s = g_style.el[el];
+  int16_t w = vlw_text_width(s.font, px, s.weight, str);
+  if (w >= 0) return w;
+  return text_width(fallback_font(el), str);
+}
+
 static int16_t styled_draw(uint8_t el, int16_t x, int16_t y_top, const char* str, uint16_t color) {
   const ElementStyle& s = g_style.el[el];
   int16_t w = vlw_draw_text(tft, s.font, s.size, s.weight, x, y_top, str, color, g_style.bg);
@@ -396,13 +404,30 @@ bool ui_draw_date(const struct tm& lt) {
   int16_t top_day = DATE_Y + (maxh - day_px);
   int16_t top_date = DATE_Y + (maxh - date_px);
   int16_t gap = g_date_fit.gap;
-  int16_t day_end = styled_draw_px(EL_DAY, day_px, DATE_X, top_day, wdbuf, day.color);
+  int16_t line_w = styled_width_px(EL_DAY, day_px, wdbuf) + gap +
+                   styled_width_px(EL_DATE, date_px, datebuf);
+  const int16_t target = TOP_TEXT_RIGHT - DATE_X;
+  int16_t start_x = DATE_X;
+  if (line_w < target) start_x += (int16_t)((target - line_w) / 2);
+  int16_t day_end = styled_draw_px(EL_DAY, day_px, start_x, top_day, wdbuf, date.color);
   int16_t date_x = day_end + gap;
   int16_t date_end = styled_draw_px(EL_DATE, date_px, date_x, top_date, datebuf, date.color);
   if (gap > 0) tft.fillRect(day_end, DATE_Y, gap, maxh, g_style.bg);
-  int16_t new_w = date_end - DATE_X;
+  int16_t new_w = date_end - start_x;
+  int16_t new_end = start_x + new_w;
+  int16_t old_end = g_date_x + g_date_w;
   int16_t clear_h = old_h > maxh ? old_h : maxh;
-  if (g_date_w > new_w) tft.fillRect(DATE_X + new_w, DATE_Y, g_date_w - new_w, clear_h, g_style.bg);
+  if (g_date_w > 0) {
+    if (g_date_x < start_x) {
+      int16_t end = old_end < start_x ? old_end : start_x;
+      tft.fillRect(g_date_x, DATE_Y, end - g_date_x, clear_h, g_style.bg);
+    }
+    if (old_end > new_end) {
+      int16_t begin = g_date_x > new_end ? g_date_x : new_end;
+      tft.fillRect(begin, DATE_Y, old_end - begin, clear_h, g_style.bg);
+    }
+  }
+  g_date_x = start_x;
   g_date_w = new_w;
   return new_h != old_h;
 }
@@ -567,6 +592,7 @@ void ui_draw_full(const struct tm& lt, const WeatherData& w) {
   tft.drawFastHLine(0, L.grid_mid_y, 240, g_style.border);
 
   g_date_w = 0;
+  g_date_x = 0;
   g_time_rect = {0, 0, 0, 0};
   g_sec_rect = {0, 0, 0, 0};
   (void)ui_draw_date(lt);

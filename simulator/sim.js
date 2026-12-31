@@ -481,7 +481,12 @@
 
     const topDay = DATE_Y + (maxh - df.dayPx);
     const topDate = DATE_Y + (maxh - df.datePx);
-    let x = DATE_X + renderStyled(true, daySt.f, df.dayPx, daySt.w, DATE_X, topDay, wd, daySt.c, bg);
+    const dayW = renderStyled(false, daySt.f, df.dayPx, daySt.w, 0, 0, wd, 0, bg);
+    const dateW = renderStyled(false, dateSt.f, df.datePx, dateSt.w, 0, 0, ds, 0, bg);
+    const lineW = dayW + df.gap + dateW;
+    const target = TOP_TEXT_RIGHT - DATE_X;
+    const startX = DATE_X + Math.max(0, Math.floor((target - lineW) / 2));
+    let x = startX + renderStyled(true, daySt.f, df.dayPx, daySt.w, startX, topDay, wd, dateSt.c, bg);
     renderStyled(true, dateSt.f, df.datePx, dateSt.w, x + df.gap, topDate, ds, dateSt.c, bg);
 
     const weather = state.weather;
