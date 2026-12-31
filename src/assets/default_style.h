@@ -3,14 +3,14 @@
 // Edit the JSON file, then rebuild; do not edit this header directly.
 static const char STYLE_DEFAULT_JSON[] = R"JSON(
 {
-  "clock":   { "f": 7, "s": 41, "w": 0, "c": 3103 },
-  "seconds": { "f": 7, "s": 26, "w": 0, "c": 1773 },
-  "date":    { "f": 7, "s": 20, "w": 0, "c": 63513 },
-  "day":     { "f": 7, "s": 20, "w": 0, "c": 1258 },
-  "high":    { "f": 7, "s": 15, "w": 0, "c": 63938 },
-  "low":     { "f": 7, "s": 15, "w": 0, "c": 36575 },
+  "clock":   { "f": 7, "s": 41, "w": 0, "c": 17247 },
+  "seconds": { "f": 7, "s": 26, "w": 0, "c": 8060 },
+  "date":    { "f": 7, "s": 17, "w": 0, "c": 63543 },
+  "day":     { "f": 7, "s": 16, "w": 0, "c": 8060 },
+  "high":    { "f": 7, "s": 15, "w": 0, "c": 64897 },
+  "low":     { "f": 7, "s": 15, "w": 0, "c": 25759 },
   "curtemp": { "f": 7, "s": 15, "w": 0, "c": 65535 },
-  "accent": 3103,
+  "accent": 17247,
   "border": 4878,
   "bg": 0,
   "cur_icon": 48,

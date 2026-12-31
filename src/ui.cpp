@@ -442,7 +442,6 @@ bool ui_draw_date(const struct tm& lt) {
   snprintf(wdbuf, sizeof(wdbuf), "%s", WD[lt.tm_wday]);
   snprintf(datebuf, sizeof(datebuf), "%04d-%02d-%02d", lt.tm_year + 1900, lt.tm_mon + 1,
            lt.tm_mday);
-  const ElementStyle& day = g_style.el[EL_DAY];
   const ElementStyle& date = g_style.el[EL_DATE];
   uint8_t day_px = g_date_fit.day_px;
   uint8_t date_px = g_date_fit.date_px;
