@@ -93,7 +93,7 @@ The build keeps the flash layout identical to the factory firmware so the stock 
   (°C/°F), `brt.json` (brightness), `timebrt.json` (night dimming), `w_i.json` (weather
   interval). Its own overrides are saved to `/alt.json`.
 - Web configuration page (dark theme, mobile friendly) with three modes: **Core**
-  (Network, Apps, Files, Firmware, Device), **Weather** (Weather, Time, Style) and
+  (Network, Apps, Files, Firmware, Info), **Weather** (Weather, Time, Style) and
   **Finance** (Finance). Hosted from LittleFS as gzip-compressed
   `.gz` artifacts in the multi-app tree:
   - `/apps/common/`: `index.html.gz`, `css/app.css.gz`, `js/overlay.js.gz`,
@@ -103,7 +103,7 @@ The build keeps the flash layout identical to the factory firmware so the stock 
   The firmware serves logical URLs (`/`, `/apps/common/...`, `/apps/weather/...`) with
   `Content-Encoding: gzip` and also maps legacy `/css/*`, `/js/*`, `/tabs/*`,
   `/index.html` paths to the new locations for compatibility. The file viewer gunzips
-  `.gz` on the fly. Weather, Time, Style and Device are fetched only when their tab is
+  `.gz` on the fly. Weather, Time, Style and Info are fetched only when their tab is
   opened, keeping the initial page small. The firmware
   embeds only a compact pure-HTML recovery fallback page (`assets/web/fallback.html`) used
   when `/apps/common/index.html.gz` and legacy `/index.html.gz` are missing or LittleFS is unavailable; it supports OTA upload,
@@ -120,9 +120,10 @@ The build keeps the flash layout identical to the factory firmware so the stock 
     like Apple/Nvidia/Microsoft), symbol cycle or stay-on-one-symbol selection, cycle and
     refresh intervals, and per-component color configuration including background;
     selectors/color pickers apply immediately (`POST /api/finance`, `GET /api/finance`);
-  - Device: tabular device/status view with IP, RSSI, free heap, local time, firmware
-    version, uptime, adaptive NTP interval/drift/skew/sync count, and weather-service
-    query time, duration, HTTP result, endpoint, query parameters, timeouts, refresh
+  - Info: sub-tabs for Device, NTP time sync and Weather service, with IP, RSSI, free
+    heap, local time, firmware version, uptime, adaptive NTP interval/drift/skew/sync
+    count, and weather-service query time, duration, HTTP result, endpoint, parameters,
+    timeouts, refresh
     interval, data age and request/failure counts (from `/api/status`);
   - Time: brightness slider, night dimming window, manual UTC offset option;
   - Style: table layout with Element / Font / Size / Weight / Color / Accent columns for

@@ -35,7 +35,7 @@
       <button class="tabbtn" data-tab="apps" onclick="showTab('apps')">Apps</button>
       <button class="tabbtn" data-tab="files" onclick="showTab('files')">Files</button>
       <button class="tabbtn" data-tab="firmware" onclick="showTab('firmware')">Firmware</button>
-      <button class="tabbtn" data-tab="device" onclick="showTab('device')">Device</button>
+      <button class="tabbtn" data-tab="device" onclick="showTab('device')">Info</button>
       <button class="tabbtn" data-tab="weather" onclick="showTab('weather')">Weather</button>
       <button class="tabbtn" data-tab="time" onclick="showTab('time')">Time</button>
       <button class="tabbtn" data-tab="style" onclick="showTab('style')">Style</button>
@@ -146,39 +146,50 @@
     </div>
 
     <div id="tab-device" class="tabpanel">
-      <section><h2>Device</h2>
-        <div class="tablewrap"><table class="styletable infotable"><tbody>
-          <tr><th>Active app</th><td id="dvApp">&mdash;</td></tr>
-          <tr><th>IP address</th><td id="dvIp">&mdash;</td></tr>
-          <tr><th>Wi-Fi RSSI</th><td id="dvRssi">&mdash;</td></tr>
-          <tr><th>Free heap</th><td id="dvHeap">&mdash;</td></tr>
-          <tr><th>Current time</th><td id="dvTime">&mdash;</td></tr>
-          <tr><th>Firmware</th><td id="dvVer">&mdash;</td></tr>
-          <tr><th>Uptime</th><td id="dvUptime">&mdash;</td></tr>
-        </tbody></table></div>
-      </section>
-      <section><h2>NTP time sync</h2>
-        <div class="tablewrap"><table class="styletable infotable"><tbody>
-          <tr><th>Sync interval</th><td id="dvSyncInt">&mdash;</td></tr>
-          <tr><th>Last drift</th><td id="dvSyncDrift">&mdash;</td></tr>
-          <tr><th>Clock skew correction</th><td id="dvSyncSkew">&mdash;</td></tr>
-          <tr><th>Completed syncs</th><td id="dvSyncCount">&mdash;</td></tr>
-        </tbody></table></div>
-      </section>
-      <section><h2>Weather service</h2>
-        <div class="tablewrap"><table class="styletable infotable"><tbody>
-          <tr><th>Last query</th><td id="dvWxAt">&mdash;</td></tr>
-          <tr><th>Query duration</th><td id="dvWxDur">&mdash;</td></tr>
-          <tr><th>Last result</th><td id="dvWxRes">&mdash;</td></tr>
-          <tr><th>Service</th><td id="dvWxSvc">&mdash;</td></tr>
-          <tr><th>Endpoint</th><td id="dvWxPath">&mdash;</td></tr>
-          <tr><th>Query parameters</th><td id="dvWxParams">&mdash;</td></tr>
-          <tr><th>Connect / HTTP timeout</th><td id="dvWxTimeout">&mdash;</td></tr>
-          <tr><th>Weather refresh</th><td id="dvWxRefresh">&mdash;</td></tr>
-          <tr><th>Data age</th><td id="dvWxAge">&mdash;</td></tr>
-          <tr><th>Requests / failures</th><td id="dvWxCounts">&mdash;</td></tr>
-        </tbody></table></div>
-      </section>
+      <div class="subtabs" role="tablist">
+        <button type="button" class="subtabbtn active" data-subtab="device" onclick="showInfoSub('device')">Device</button>
+        <button type="button" class="subtabbtn" data-subtab="ntp" onclick="showInfoSub('ntp')">NTP time sync</button>
+        <button type="button" class="subtabbtn" data-subtab="weather" onclick="showInfoSub('weather')">Weather service</button>
+      </div>
+      <div id="info-sub-device" class="subtabpanel active">
+        <section>
+          <div class="tablewrap"><table class="styletable infotable"><tbody>
+            <tr><th>Active app</th><td id="dvApp">&mdash;</td></tr>
+            <tr><th>IP address</th><td id="dvIp">&mdash;</td></tr>
+            <tr><th>Wi-Fi RSSI</th><td id="dvRssi">&mdash;</td></tr>
+            <tr><th>Free heap</th><td id="dvHeap">&mdash;</td></tr>
+            <tr><th>Current time</th><td id="dvTime">&mdash;</td></tr>
+            <tr><th>Firmware</th><td id="dvVer">&mdash;</td></tr>
+            <tr><th>Uptime</th><td id="dvUptime">&mdash;</td></tr>
+          </tbody></table></div>
+        </section>
+      </div>
+      <div id="info-sub-ntp" class="subtabpanel">
+        <section>
+          <div class="tablewrap"><table class="styletable infotable"><tbody>
+            <tr><th>Sync interval</th><td id="dvSyncInt">&mdash;</td></tr>
+            <tr><th>Last drift</th><td id="dvSyncDrift">&mdash;</td></tr>
+            <tr><th>Clock skew correction</th><td id="dvSyncSkew">&mdash;</td></tr>
+            <tr><th>Completed syncs</th><td id="dvSyncCount">&mdash;</td></tr>
+          </tbody></table></div>
+        </section>
+      </div>
+      <div id="info-sub-weather" class="subtabpanel">
+        <section>
+          <div class="tablewrap"><table class="styletable infotable"><tbody>
+            <tr><th>Last query</th><td id="dvWxAt">&mdash;</td></tr>
+            <tr><th>Query duration</th><td id="dvWxDur">&mdash;</td></tr>
+            <tr><th>Last result</th><td id="dvWxRes">&mdash;</td></tr>
+            <tr><th>Service</th><td id="dvWxSvc">&mdash;</td></tr>
+            <tr><th>Endpoint</th><td id="dvWxPath">&mdash;</td></tr>
+            <tr><th>Query parameters</th><td id="dvWxParams">&mdash;</td></tr>
+            <tr><th>Connect / HTTP timeout</th><td id="dvWxTimeout">&mdash;</td></tr>
+            <tr><th>Weather refresh</th><td id="dvWxRefresh">&mdash;</td></tr>
+            <tr><th>Data age</th><td id="dvWxAge">&mdash;</td></tr>
+            <tr><th>Requests / failures</th><td id="dvWxCounts">&mdash;</td></tr>
+          </tbody></table></div>
+        </section>
+      </div>
     </div>
   </div>
 </div>

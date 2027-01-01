@@ -1,4 +1,10 @@
-<section><h2>Device</h2>
+<div class="subtabs" role="tablist">
+<button type="button" class="subtabbtn active" data-subtab="device" onclick="showInfoSub('device')">Device</button>
+<button type="button" class="subtabbtn" data-subtab="ntp" onclick="showInfoSub('ntp')">NTP time sync</button>
+<button type="button" class="subtabbtn" data-subtab="weather" onclick="showInfoSub('weather')">Weather service</button>
+</div>
+<div id="info-sub-device" class="subtabpanel active">
+<section>
 <div class="tablewrap"><table class="styletable infotable"><tbody>
 <tr><th>Active app</th><td id="dvApp">&mdash;</td></tr>
 <tr><th>IP address</th><td id="dvIp">&mdash;</td></tr>
@@ -9,7 +15,9 @@
 <tr><th>Uptime</th><td id="dvUptime">&mdash;</td></tr>
 </tbody></table></div>
 </section>
-<section><h2>NTP time sync</h2>
+</div>
+<div id="info-sub-ntp" class="subtabpanel">
+<section>
 <div class="tablewrap"><table class="styletable infotable"><tbody>
 <tr><th>Sync interval</th><td id="dvSyncInt">&mdash;</td></tr>
 <tr><th>Last drift</th><td id="dvSyncDrift">&mdash;</td></tr>
@@ -17,7 +25,9 @@
 <tr><th>Completed syncs</th><td id="dvSyncCount">&mdash;</td></tr>
 </tbody></table></div>
 </section>
-<section><h2>Weather service</h2>
+</div>
+<div id="info-sub-weather" class="subtabpanel">
+<section>
 <div class="tablewrap"><table class="styletable infotable"><tbody>
 <tr><th>Last query</th><td id="dvWxAt">&mdash;</td></tr>
 <tr><th>Query duration</th><td id="dvWxDur">&mdash;</td></tr>
@@ -31,3 +41,4 @@
 <tr><th>Requests / failures</th><td id="dvWxCounts">&mdash;</td></tr>
 </tbody></table></div>
 </section>
+</div>

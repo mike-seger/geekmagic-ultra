@@ -28,6 +28,12 @@ function showTab(name){
   if(name==='files' && !fsLoaded) fsLoad('/');
   if(OFFLOADED_TABS.includes(name)) loadTab(name);
 }
+function showInfoSub(name){
+  const root=$('tab-device');
+  if(!root) return;
+  root.querySelectorAll('.subtabbtn').forEach(b=>b.classList.toggle('active', b.dataset.subtab===name));
+  root.querySelectorAll('.subtabpanel').forEach(p=>p.classList.toggle('active', p.id==='info-sub-'+name));
+}
 async function loadTab(name){
   const el=$('tab-'+name);
   if(!el||tabLoaded[name]||el.dataset.loading==='1') return;
@@ -45,7 +51,7 @@ async function loadTab(name){
       if(typeof initTimeControls==='function') initTimeControls();
       if(typeof populateTime==='function') populateTime(st);
     } else if(name==='style'&&typeof loadStyle==='function') await loadStyle();
-    else if(name==='device') populateDevice();
+    else if(name==='device'){ populateDevice(); showInfoSub('device'); }
   }catch(e){
     el.innerHTML='<section><div class="note">Failed to load '+esc(APP_TAB_PATHS[name]||('/apps/common/tabs/'+name+'.html'))+': '+esc(e.message||e)+'</div></section>';
   }finally{ delete el.dataset.loading; }

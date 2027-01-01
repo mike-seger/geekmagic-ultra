@@ -1096,6 +1096,13 @@
     document.querySelectorAll('.tabbtn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   }
 
+  function showInfoSub(name) {
+    const root = $('tab-device');
+    if (!root) return;
+    root.querySelectorAll('.subtabbtn').forEach(b => b.classList.toggle('active', b.dataset.subtab === name));
+    root.querySelectorAll('.subtabpanel').forEach(p => p.classList.toggle('active', p.id === 'info-sub-' + name));
+  }
+
   function applySimTitle() {
     const title = 'SmallTV Ultra - Mutli-App simulator ' + FW_VERSION;
     document.title = title;
@@ -1789,7 +1796,7 @@
 
   // Inline HTML handlers resolve against window.
   Object.assign(window, {
-    showTab, showMode, scanWifi, saveWifi, enterApMode, searchCity, fetchWeather, useSampleWeather,
+    showTab, showMode, showInfoSub, scanWifi, saveWifi, enterApMode, searchCity, fetchWeather, useSampleWeather,
     onTimeInput, resetStyle, applyTheme, copyStyleJson, downloadStyle, loadStyleFile, uploadStyleToDevice,
     simulateUpload, rebootDevice, onAppsInput, onFinanceInput, onFinanceColorInput, resetFinColors,
     fetchFinanceLive,

@@ -60,3 +60,9 @@ code{background:#0b0e12;padding:1px 4px;border-radius:3px}
 
 .infotable th{width:38%;text-transform:none;letter-spacing:0;font-size:12px;font-weight:600;color:#93a2b3;white-space:normal;vertical-align:top;border-bottom:1px solid #222a33;padding:5px 6px}
 .infotable td{white-space:normal;word-break:break-word;padding:5px 6px}
+
+.subtabs{display:flex;gap:4px;margin:0 0 8px;flex-wrap:wrap}
+.subtabbtn{background:#141a20;color:#93a2b3;border:1px solid #2a323c;border-radius:5px;padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer;margin:0}
+.subtabbtn.active{background:#38424e;color:#19c2e0;border-color:#19c2e0}
+.subtabpanel{display:none}
+.subtabpanel.active{display:block}

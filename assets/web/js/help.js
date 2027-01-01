@@ -5,7 +5,7 @@
   const SECTIONS = [
     {
       title: 'Core modes and apps',
-      html: '<p>The configuration page has three modes: <b>Core</b>, <b>Weather</b> and <b>Finance</b>. Each mode shows only its own tabs. Core contains Network, Apps, Files, Firmware and Device; Weather contains Weather, Time and Style; Finance contains Finance.</p>' +
+      html: '<p>The configuration page has three modes: <b>Core</b>, <b>Weather</b> and <b>Finance</b>. Each mode shows only its own tabs. Core contains Network, Apps, Files, Firmware and Info; Weather contains Weather, Time and Style; Finance contains Finance.</p>' +
         '<p>The Core <b>Apps</b> tab chooses whether the display stays on one app or cycles between Weather and Finance at the configured interval. The Finance tab configures symbols, symbol cycling/refresh intervals and whether to stay on a specific symbol.</p>',
     },
     {
@@ -29,9 +29,9 @@
         '<p>Night dimming uses local time and switches between the main brightness and the configured night brightness.</p>',
     },
     {
-      title: 'Device',
-      html: '<p>The <b>Device</b> tab shows IP address, Wi-Fi RSSI, free heap, current time, firmware version and uptime, plus the adaptive NTP sync state and weather service query details (last query, duration, HTTP result, endpoint, parameters, timeouts and data age).</p>' +
-        '<p>The Weather, Time, Style and Device tabs are loaded on demand from LittleFS (<code>/apps/weather/tabs/</code> and <code>/apps/common/tabs/</code>), keeping the initial page small.</p>',
+      title: 'Info',
+      html: '<p>The <b>Info</b> tab uses sub-tabs for <b>Device</b>, <b>NTP time sync</b> and <b>Weather service</b>. Device shows IP address, Wi-Fi RSSI, free heap, current time, firmware version and uptime; NTP shows the adaptive sync interval, drift, skew correction and sync count; Weather service shows last query, duration, HTTP result, endpoint, parameters, timeouts and data age.</p>' +
+        '<p>The Weather, Time, Style and Info tabs are loaded on demand from LittleFS (<code>/apps/weather/tabs/</code> and <code>/apps/common/tabs/</code>), keeping the initial page small.</p>',
     },
     {
       title: 'Style',
