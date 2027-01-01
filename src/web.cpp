@@ -225,6 +225,7 @@ static void handle_status() {
   for (uint8_t i = 0; i < finance_symbol_count(); i++) fin_syms.add(finance_symbol_at(i));
   d["fin_cycle_s"] = finance_cycle_seconds();
   d["fin_refresh_min"] = finance_refresh_minutes();
+  d["fin_row_gap"] = finance_row_gap();
   d["fin_stay"] = finance_stay_index();
   fill_finance_colors_json(d["fin_colors"].to<JsonObject>(), finance_colors());
   d["fin_current"] = finance_current_symbol();
@@ -246,6 +247,7 @@ static void handle_finance_get() {
   for (uint8_t i = 0; i < finance_symbol_count(); i++) syms.add(finance_symbol_at(i));
   d["cycle_s"] = finance_cycle_seconds();
   d["refresh_min"] = finance_refresh_minutes();
+  d["row_gap"] = finance_row_gap();
   d["stay"] = finance_stay_index();
   fill_finance_colors_json(d["colors"].to<JsonObject>(), finance_colors());
   send_json(d);
@@ -269,10 +271,7 @@ static void handle_apps_post() {
   g_cfg.app_cycle_s = cycle;
   config_save();
   g_need_full_redraw = true;
-  if (g_cfg.active_app != old_app) {
-    if (g_cfg.active_app == 1) finance_ui_invalidate();
-    else g_weather_dirty = true;
-  }
+  if (g_cfg.active_app != old_app && g_cfg.active_app == 1) finance_ui_invalidate();
   server.send(200, "text/plain", "OK");
 }
 
@@ -285,6 +284,7 @@ static void handle_finance_post() {
   uint8_t refresh = (uint8_t)constrain(server.arg("refresh").toInt(), 1, 60);
   int8_t stay = (int8_t)server.arg("stay").toInt();
   if (server.arg("stay").length() == 0) stay = -1;
+  int row_gap = server.hasArg("row_gap") ? server.arg("row_gap").toInt() : -1;
   FinanceColors colors = finance_colors();
   bool has_colors = false;
   static const char* COLOR_KEYS[] = {"bg",     "panel", "border", "badge", "badge_text",
@@ -305,7 +305,7 @@ static void handle_finance_post() {
     has_colors = true;
   }
   if (!finance_set_config(server.arg("symbols"), cycle, refresh, stay,
-                          has_colors ? &colors : nullptr)) {
+                          has_colors ? &colors : nullptr, row_gap)) {
     server.send(400, "text/plain", "No valid symbols");
     return;
   }

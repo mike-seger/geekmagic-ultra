@@ -27,11 +27,13 @@ uint8_t finance_symbol_count();
 const char* finance_symbol_at(uint8_t i);
 uint8_t finance_cycle_seconds();
 uint8_t finance_refresh_minutes();
+uint8_t finance_row_gap();
 int8_t finance_stay_index();
 const FinanceColors& finance_colors();
 void finance_get_default_colors(FinanceColors& out);
 bool finance_set_config(const String& symbols_csv, uint8_t cycle_s, uint8_t refresh_min,
-                        int8_t stay_index, const FinanceColors* colors = nullptr);
+                        int8_t stay_index, const FinanceColors* colors = nullptr,
+                        int row_gap = -1);
 
 const char* finance_current_symbol();
 bool finance_current_quote(double* price, double* change_pct, double* change_abs);

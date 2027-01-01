@@ -22,12 +22,14 @@ constexpr uint8_t SYMBOL_LEN = 20;
 constexpr uint8_t MAX_POINTS = 24;
 constexpr uint8_t DEFAULT_CYCLE_S = 8;
 constexpr uint8_t DEFAULT_REFRESH_MIN = 5;
+constexpr uint8_t DEFAULT_ROW_GAP = 4;
 
 struct FinanceConfig {
   uint8_t count;
   char symbols[MAX_SYMBOLS][SYMBOL_LEN];
   uint8_t cycle_s;
   uint8_t refresh_min;
+  uint8_t row_gap;
   int8_t stay;  // -1 = cycle all symbols, otherwise fixed symbol index
   FinanceColors colors;
 };
@@ -142,6 +144,7 @@ void set_defaults(FinanceConfig& cfg) {
   set_color_defaults(cfg.colors);
   cfg.cycle_s = DEFAULT_CYCLE_S;
   cfg.refresh_min = DEFAULT_REFRESH_MIN;
+  cfg.row_gap = DEFAULT_ROW_GAP;
   cfg.stay = -1;
   add_symbol(cfg, "BTC", 3);
   add_symbol(cfg, "ETH", 3);
@@ -169,6 +172,7 @@ void load_colors_json(JsonVariantConst v, FinanceColors& c) {
 bool load_config() {
   FinanceConfig cfg = {};
   set_color_defaults(cfg.colors);
+  cfg.row_gap = DEFAULT_ROW_GAP;
   if (g_fs_ok) {
     ensure_dir_path(CONFIG_DIR);
     File f = LittleFS.open(CONFIG_PATH, "r");
@@ -184,6 +188,7 @@ bool load_config() {
         }
         cfg.cycle_s = (uint8_t)constrain((int)(doc["cycle_s"] | DEFAULT_CYCLE_S), 3, 60);
         cfg.refresh_min = (uint8_t)constrain((int)(doc["refresh_min"] | DEFAULT_REFRESH_MIN), 1, 60);
+        cfg.row_gap = (uint8_t)constrain((int)(doc["row_gap"] | DEFAULT_ROW_GAP), 0, 10);
         int stay = doc["stay"] | -1;
         cfg.stay = (stay >= 0 && stay < (int)cfg.count) ? (int8_t)stay : -1;
         load_colors_json(doc["colors"], cfg.colors);
@@ -211,6 +216,7 @@ bool save_config() {
   for (uint8_t i = 0; i < s_cfg.count; i++) arr.add(s_cfg.symbols[i]);
   doc["cycle_s"] = s_cfg.cycle_s;
   doc["refresh_min"] = s_cfg.refresh_min;
+  doc["row_gap"] = s_cfg.row_gap;
   doc["stay"] = s_cfg.stay;
   JsonObject col = doc["colors"].to<JsonObject>();
   const FinanceColors& c = s_cfg.colors;
@@ -710,11 +716,19 @@ void finance_ui_update(bool force) {
   const FinanceColors& c = s_cfg.colors;
 
   if (layout) {
-    tft.fillScreen(c.bg);
+    // Cover the screen in fixed regions instead of clearing it all first, so
+    // switching apps does not show a blank full-screen background flash.
+    tft.fillRect(8, 8, 224, 130, c.bg);
     tft.fillRoundRect(8, 8, 224, 130, 10, c.panel);
     tft.drawRoundRect(8, 8, 224, 130, 10, c.border);
+    tft.fillRect(8, 144, 224, 88, c.bg);
     tft.fillRoundRect(8, 144, 224, 88, 10, c.panel);
     tft.drawRoundRect(8, 144, 224, 88, 10, c.border);
+    tft.fillRect(0, 0, 240, 8, c.bg);
+    tft.fillRect(0, 8, 8, 224, c.bg);
+    tft.fillRect(232, 8, 8, 224, c.bg);
+    tft.fillRect(8, 138, 224, 6, c.bg);
+    tft.fillRect(0, 232, 240, 8, c.bg);
     s_r_symbol = {};
     s_r_clock = {};
     s_r_price = {};
@@ -734,7 +748,11 @@ void finance_ui_update(bool force) {
                                !strncmp(sym, "DOGE", 4);
       badge_text_color = light_badge ? rgb565(10, 16, 30) : rgb565(245, 248, 255);
     }
-    tft.fillCircle(32, 32, 17, badge_color);
+    const int16_t row_gap = (int16_t)s_cfg.row_gap;
+    const int16_t header_top = 17;
+    const int16_t header_h = 30;
+
+    tft.fillCircle(32, 32, 15, badge_color);
     char badge[2] = {sym[0] ? sym[0] : '?', 0};
     int16_t bw = vlw_text_width(STOCK_AUTOMATE_REGULAR, 22, 0, badge);
     if (bw < 0) bw = 0;
@@ -746,7 +764,8 @@ void finance_ui_update(bool force) {
       sym_size--;
     }
     fin_draw_text_tracked(tft, STOCK_AUTOMATE_REGULAR, sym_size, 56,
-                          (int16_t)(32 - sym_size / 2), sym, c.symbol, c.panel, s_r_symbol);
+                          (int16_t)(header_top + (header_h - sym_size) / 2), sym, c.symbol,
+                          c.panel, s_r_symbol);
 
     char pricebuf[32];
     if (q.valid) {
@@ -754,24 +773,43 @@ void finance_ui_update(bool force) {
     } else {
       snprintf(pricebuf, sizeof(pricebuf), "--");
     }
+    const int16_t price_top = (int16_t)(header_top + header_h + row_gap);
+    // The three lower rows fill the fixed area down to the panel bottom. The
+    // price uses its width-fitted size; percentage/absolute rows scale
+    // proportionally to absorb the remaining height so bottom padding is constant.
+    const int16_t lower_rows_h = (int16_t)(89 - 3 * (int16_t)row_gap);
     uint8_t price_size = 42;
-    while (price_size > 16 &&
+    while (price_size > 12 &&
            vlw_text_width(STOCK_AUTOMATE_REGULAR, price_size, 0, pricebuf) > 212) {
       price_size--;
     }
-    fin_draw_text_tracked(tft, STOCK_AUTOMATE_REGULAR, price_size, 14, 50, pricebuf, c.price,
-                          c.panel, s_r_price);
+    int16_t lower_sum = (int16_t)(lower_rows_h - (int16_t)price_size);
+    if (lower_sum < 16) {
+      int16_t max_price_h = (int16_t)(lower_rows_h - 16);
+      if (max_price_h < 8) max_price_h = 8;
+      if ((int16_t)price_size > max_price_h) price_size = (uint8_t)max_price_h;
+      lower_sum = (int16_t)(lower_rows_h - (int16_t)price_size);
+      if (lower_sum < 2) lower_sum = 2;
+    }
+    uint8_t pct_size = (uint8_t)lroundf(20.0f * (float)lower_sum / 35.0f);
+    if ((int16_t)pct_size >= lower_sum) pct_size = (uint8_t)(lower_sum > 1 ? lower_sum - 1 : 1);
+    uint8_t abs_size = (uint8_t)(lower_sum - (int16_t)pct_size);
+    if (!abs_size) abs_size = 1;
+    fin_draw_text_tracked(tft, STOCK_AUTOMATE_REGULAR, price_size, 14, price_top, pricebuf,
+                          c.price, c.panel, s_r_price);
 
+    const int16_t pct_y = (int16_t)(price_top + price_size + row_gap);
+    const int16_t abs_y = (int16_t)(pct_y + pct_size + row_gap);
     if (q.valid) {
       const uint16_t chg = q.change_abs < 0 ? c.down : c.up;
       char pctbuf[24], absbuf[24];
       format_fixed(q.change_pct, 1, true, pctbuf, sizeof(pctbuf));
       strncat(pctbuf, "%", sizeof(pctbuf) - strlen(pctbuf) - 1);
       format_fixed(q.change_abs, 2, true, absbuf, sizeof(absbuf));
-      fin_draw_text_right_tracked(tft, STOCK_AUTOMATE_REGULAR, 20, 224, 92, pctbuf, chg,
-                                  c.panel, s_r_pct);
-      fin_draw_text_right_tracked(tft, STOCK_AUTOMATE_LIGHT, 15, 224, 116, absbuf, chg,
-                                  c.panel, s_r_abs);
+      fin_draw_text_right_tracked(tft, STOCK_AUTOMATE_REGULAR, pct_size, 224, pct_y, pctbuf,
+                                  chg, c.panel, s_r_pct);
+      fin_draw_text_right_tracked(tft, STOCK_AUTOMATE_LIGHT, abs_size, 224, abs_y, absbuf,
+                                  chg, c.panel, s_r_abs);
 
       const int16_t cx0 = 18, cx1 = 222, cy0 = 154, cy1 = 198;
       tft.fillRect(17, 153, 206, 46, c.panel);
@@ -837,6 +875,7 @@ uint8_t finance_symbol_count() { return s_cfg.count; }
 const char* finance_symbol_at(uint8_t i) { return i < s_cfg.count ? s_cfg.symbols[i] : ""; }
 uint8_t finance_cycle_seconds() { return s_cfg.cycle_s; }
 uint8_t finance_refresh_minutes() { return s_cfg.refresh_min; }
+uint8_t finance_row_gap() { return s_cfg.row_gap; }
 int8_t finance_stay_index() { return s_cfg.stay; }
 
 const char* finance_current_symbol() {
@@ -856,11 +895,12 @@ const FinanceColors& finance_colors() { return s_cfg.colors; }
 void finance_get_default_colors(FinanceColors& out) { set_color_defaults(out); }
 
 bool finance_set_config(const String& symbols_csv, uint8_t cycle_s, uint8_t refresh_min,
-                        int8_t stay_index, const FinanceColors* colors) {
+                        int8_t stay_index, const FinanceColors* colors, int row_gap) {
   FinanceConfig cfg = {};
   cfg.colors = colors ? *colors : s_cfg.colors;
   cfg.cycle_s = (uint8_t)constrain((int)cycle_s, 3, 60);
   cfg.refresh_min = (uint8_t)constrain((int)refresh_min, 1, 60);
+  cfg.row_gap = row_gap >= 0 ? (uint8_t)constrain(row_gap, 0, 10) : s_cfg.row_gap;
   const char* s = symbols_csv.c_str();
   const char* p = s;
   while (*p) {
@@ -883,6 +923,7 @@ bool finance_set_config(const String& symbols_csv, uint8_t cycle_s, uint8_t refr
     }
   }
   const bool colors_changed = memcmp(&cfg.colors, &old.colors, sizeof(FinanceColors)) != 0;
+  const bool gap_changed = cfg.row_gap != old.row_gap;
   const bool cycle_changed = cfg.cycle_s != old.cycle_s;
   s_cfg = cfg;
   if (!save_config()) {
@@ -899,7 +940,7 @@ bool finance_set_config(const String& symbols_csv, uint8_t cycle_s, uint8_t refr
     s_current = 0;
   }
   if (cycle_changed && s_cycle_started) s_next_cycle_ms = millis() + (uint32_t)cfg.cycle_s * 1000UL;
-  if (colors_changed) s_layout_drawn = false;
+  if (colors_changed || gap_changed) s_layout_drawn = false;
   s_render_ver++;
   s_drawn = false;
   return true;

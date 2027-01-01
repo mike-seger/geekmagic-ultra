@@ -56,6 +56,27 @@
   const LS_STYLE = 'smalltv-alt-style-v1';
   const LS_THEME = 'smalltv-alt-theme-v1';
   const LS_SETTINGS = 'smalltv-alt-sim-v1';
+  const LS_FINANCE = 'smalltv-alt-sim-finance-v1';
+  const LS_APPS = 'smalltv-alt-sim-apps-v1';
+
+  const FIN_COLOR_DEFS = [
+    ['bg', 'Background'], ['panel', 'Card background'], ['border', 'Card border'],
+    ['badge', 'Badge'], ['badge_text', 'Badge text'], ['symbol', 'Symbol'], ['clock', 'Clock'],
+    ['price', 'Price'], ['up', 'Positive change & chart'], ['down', 'Negative change & chart'],
+    ['muted', 'Loading / muted'], ['grid', 'Chart grid'], ['range', 'Trend range label'],
+  ];
+  const FIN_COLOR_DEFAULT = {
+    bg: 99, panel: 2246, border: 6538, badge: 15390, badge_text: 63455,
+    symbol: 63455, clock: 63455, price: 63455, up: 16114, down: 64203,
+    muted: 38232, grid: 6505, range: 63455, badge_auto: true,
+  };
+  const FIN_SAMPLE_PRICES = { BTC: 48382, ETH: 1587, SOL: 60.48, AAPL: 337.33, NVDA: 134.85, MSFT: 457.31 };
+  const FIN_ALIASES = {
+    APPLE: 'AAPL', NVIDIA: 'NVDA', MICROSOFT: 'MSFT', TESLA: 'TSLA',
+    AMAZON: 'AMZN', ALPHABET: 'GOOGL', GOOGLE: 'GOOGL', META: 'META',
+  };
+  const FIN_CRYPTO_QUOTES = ['USDT', 'USDC', 'BUSD', 'FDUSD', 'TUSD', 'EUR', 'TRY', 'USD', 'GBP', 'AUD', 'JPY', 'BRL', 'BTC', 'ETH', 'BNB'];
+  const FIN_CRYPTO_BASES = ['BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'DOGE', 'ADA', 'AVAX', 'LINK', 'DOT', 'LTC', 'BCH', 'XLM', 'TRX', 'SHIB', 'UNI', 'ATOM', 'MATIC', 'NEAR', 'ICP', 'APT', 'ARB', 'OP', 'TON', 'SUI', 'FIL', 'ETC', 'AAVE', 'ALGO', 'VET', 'SAND', 'MANA'];
 
   const state = {
     style: clone(STYLE_DEFAULT),
@@ -67,6 +88,14 @@
     },
     weather: null,
     weatherSource: 'sample',
+    finance: {
+      symbols: ['BTC', 'ETH', 'SOL', 'AAPL', 'NVDA', 'MSFT'],
+      cycle_s: 8, refresh_min: 10, row_gap: 4, stay: -1, current: 0,
+      colors: Object.assign({}, FIN_COLOR_DEFAULT),
+      quotes: {}, source: 'sample',
+      nextCycle: Date.now() + 8000, lastRefresh: Date.now(),
+    },
+    apps: { mode: 0, app: 0, cycle_s: 30, nextSwitch: Date.now() + 30000 },
     wifi: { ap: false, connected: true, ip: '192.168.10.13', apSsid: 'SmallTV-ALT-123456' },
     apForced: false,
     screenMode: 'normal',
@@ -179,6 +208,34 @@
     drawCircleHelper(x + w - r - 1, y + h - r - 1, r, 4, c);
     drawCircleHelper(x + r, y + h - r - 1, r, 8, c);
   }
+
+  function fillCircle(x0, y0, r, c) {
+    for (let dy = -r; dy <= r; dy++) {
+      const dx = Math.floor(Math.sqrt(Math.max(0, r * r - dy * dy)));
+      drawFastHLine(x0 - dx, y0 + dy, dx * 2 + 1, c);
+    }
+  }
+  function fillRoundRect(x, y, w, h, r, c) {
+    fillRect(x + r, y, w - r - r, h, c);
+    fillRect(x, y + r, w, h - r - r, c);
+    fillCircle(x + r, y + r, r, c);
+    fillCircle(x + w - r - 1, y + r, r, c);
+    fillCircle(x + w - r - 1, y + h - r - 1, r, c);
+    fillCircle(x + r, y + h - r - 1, r, c);
+  }
+  function drawLine(x0, y0, x1, y1, c) {
+    let dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+    let dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    for (;;) {
+      setPixel(x0, y0, c);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
+  function rgb565(r, g, b) { return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3); }
 
   function blend565(fg, bg, a) {
     let rxb = bg & 0xF81F;
@@ -645,6 +702,265 @@
     renderStyled(true, secSt.f, secSt.s, secSt.w, x + 3, secTop, ss, secSt.c, bg);
   }
 
+  function canonicalSymbol(raw) {
+    let sym = '';
+    for (const ch of String(raw || '').toUpperCase()) {
+      if ((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) sym += ch;
+    }
+    if (!sym) return '';
+    return FIN_ALIASES[sym] || sym;
+  }
+
+  function parseFinSymbols(csv) {
+    const out = [];
+    for (const part of String(csv || '').split(/[\s,;]+/)) {
+      const sym = canonicalSymbol(part);
+      if (sym && !out.includes(sym) && out.length < 8) out.push(sym);
+    }
+    return out;
+  }
+
+  function isCryptoSymbol(sym) {
+    if (FIN_CRYPTO_BASES.includes(sym)) return true;
+    return FIN_CRYPTO_QUOTES.some(q => sym.length > q.length + 1 && sym.endsWith(q));
+  }
+
+  function hashStr(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
+    return h >>> 0;
+  }
+
+  function financeSymbolColor(sym) {
+    if (sym.startsWith('BTC')) return rgb565(247, 147, 26);
+    if (sym.startsWith('ETH')) return rgb565(98, 126, 234);
+    if (sym.startsWith('SOL')) return rgb565(153, 69, 255);
+    if (sym.startsWith('BNB')) return rgb565(243, 186, 47);
+    if (sym.startsWith('XRP')) return rgb565(35, 41, 47);
+    if (sym.startsWith('DOGE')) return rgb565(194, 166, 51);
+    const palette = [rgb565(60, 130, 246), rgb565(16, 185, 129), rgb565(236, 72, 153), rgb565(245, 158, 11)];
+    return palette[hashStr(sym) & 3];
+  }
+
+  function finFormatFixed(v, decimals, withSign) {
+    if (!Number.isFinite(v)) return '--';
+    const neg = v < 0;
+    const av = Math.abs(v);
+    const scale = Math.pow(10, decimals);
+    const scaled = Math.round(av * scale);
+    const ip = Math.floor(scaled / scale);
+    const fp = scaled % scale;
+    const digits = String(ip);
+    let out = '';
+    for (let i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 === 0) out += ',';
+      out += digits[i];
+    }
+    if (withSign) out = (neg ? '-' : '+') + out;
+    else if (neg) out = '-' + out;
+    if (decimals > 0) out += '.' + String(fp).padStart(decimals, '0');
+    return out;
+  }
+
+  function makeSampleQuote(sym) {
+    const price = FIN_SAMPLE_PRICES[sym] ?? (20 + (hashStr(sym) % 48000) / 100);
+    const seed = (hashStr(sym) % 1000) / 1000;
+    const points = [];
+    for (let i = 0; i < 23; i++) {
+      const t = i / 23;
+      const wave = Math.sin((i + seed * 8) * 0.75) * 3.2 + Math.sin((i * 0.41 + seed) * 2.3) * 1.3;
+      points.push(price * (1 + ((t - 0.5) * 8 + wave) / 100));
+    }
+    points.push(price);
+    const first = points[0];
+    return {
+      valid: true, price,
+      change_abs: price - first,
+      change_pct: first ? (price - first) / first * 100 : 0,
+      points,
+    };
+  }
+
+  function ensureFinanceQuotes() {
+    const f = state.finance;
+    for (const sym of f.symbols) {
+      if (!f.quotes[sym]) f.quotes[sym] = makeSampleQuote(sym);
+    }
+  }
+
+  async function fetchFinanceQuoteLive(sym) {
+    if (isCryptoSymbol(sym)) {
+      const hasQuote = FIN_CRYPTO_QUOTES.some(q => sym.length > q.length + 1 && sym.endsWith(q));
+      const pair = hasQuote ? sym : sym + 'USDT';
+      const r = await fetch(`https://data-api.binance.vision/api/v3/klines?symbol=${encodeURIComponent(pair)}&interval=1h&limit=24`);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const arr = await r.json();
+      if (!Array.isArray(arr) || arr.length < 2) throw new Error('no klines');
+      const points = arr.map(row => parseFloat(row[4])).filter(v => Number.isFinite(v));
+      if (points.length < 2) throw new Error('no klines');
+      const firstOpen = parseFloat(arr[0][1]);
+      const price = points[points.length - 1];
+      return {
+        valid: true, price,
+        change_abs: price - firstOpen,
+        change_pct: firstOpen > 0 ? (price - firstOpen) / firstOpen * 100 : 0,
+        points,
+      };
+    }
+    const qr = await fetch(`http://qt.gtimg.cn/q=us${encodeURIComponent(sym)}`);
+    if (!qr.ok) throw new Error('HTTP ' + qr.status);
+    const txt = await qr.text();
+    const qa = txt.indexOf('="');
+    if (qa < 0) throw new Error('quote parse');
+    const qb = txt.indexOf('"', qa + 2);
+    if (qb < 0) throw new Error('quote parse');
+    const f = txt.slice(qa + 2, qb).split('~');
+    const price = parseFloat(f[3]);
+    const prev = parseFloat(f[4]);
+    if (!Number.isFinite(price)) throw new Error('quote parse');
+    let change = parseFloat(f[31]);
+    let pct = parseFloat(f[32]);
+    if (!Number.isFinite(change)) change = price - prev;
+    if (!Number.isFinite(pct)) pct = prev > 0 ? (price - prev) / prev * 100 : 0;
+    const exch = f[2];
+    const points = [];
+    if (exch) {
+      try {
+        const kr = await fetch(`http://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get?param=us${encodeURIComponent(exch)},day,,,24,qfq`);
+        if (kr.ok) {
+          const kd = await kr.json();
+          const rows = kd && kd.data && kd.data['us' + exch] && kd.data['us' + exch].day;
+          if (Array.isArray(rows)) {
+            for (const row of rows) {
+              const v = parseFloat(row[2]);
+              if (Number.isFinite(v) && v > 0 && points.length < 24) points.push(v);
+            }
+          }
+        }
+      } catch (e) { /* keep quote without chart */ }
+    }
+    return { valid: true, price, change_abs: change, change_pct: pct, points };
+  }
+
+  async function fetchFinanceLive() {
+    ensureFinanceQuotes();
+    const list = state.finance.symbols.slice();
+    if (!list.length) {
+      if ($('finMsg')) $('finMsg').textContent = 'No symbols configured';
+      return;
+    }
+    if ($('finMsg')) $('finMsg').textContent = 'Fetching live quotes…';
+    const results = await Promise.all(list.map(async sym => {
+      try { return [sym, await fetchFinanceQuoteLive(sym)]; }
+      catch (e) { return [sym, null]; }
+    }));
+    let ok = 0;
+    for (const [sym, q] of results) {
+      if (q) { state.finance.quotes[sym] = q; ok++; }
+    }
+    state.finance.source = ok === 0 ? 'sample' : (ok === list.length ? 'live' : 'mixed');
+    state.finance.lastRefresh = Date.now();
+    if ($('finMsg')) $('finMsg').textContent = ok ? `Live quotes: ${ok}/${list.length}` : 'Live fetch unavailable; sample quotes kept';
+    renderAll();
+  }
+
+  function renderFinance() {
+    const f = state.finance, c = f.colors;
+    if (!f.symbols.length) { renderMessage(['Finance', 'No symbols configured']); return; }
+    ensureFinanceQuotes();
+    let idx = (f.stay >= 0 && f.stay < f.symbols.length) ? f.stay : f.current;
+    idx = ((idx % f.symbols.length) + f.symbols.length) % f.symbols.length;
+    const sym = f.symbols[idx];
+    const q = f.quotes[sym] || makeSampleQuote(sym);
+    const reg = FONT_ID.AutomateRegular, light = FONT_ID.AutomateLight;
+
+    fillScreen(c.bg);
+    fillRoundRect(8, 8, 224, 130, 10, c.panel);
+    drawRoundRect(8, 8, 224, 130, 10, c.border);
+    fillRoundRect(8, 144, 224, 88, 10, c.panel);
+    drawRoundRect(8, 144, 224, 88, 10, c.border);
+
+    let badgeColor = c.badge, badgeText = c.badge_text;
+    if (c.badge_auto) {
+      badgeColor = financeSymbolColor(sym);
+      const lightBadge = sym.startsWith('BTC') || sym.startsWith('BNB') || sym.startsWith('DOGE');
+      badgeText = lightBadge ? rgb565(10, 16, 30) : rgb565(245, 248, 255);
+    }
+    const rowGap = clamp(Number.isFinite(f.row_gap) ? f.row_gap : 4, 0, 10);
+    const headerTop = 17, headerH = 30;
+    fillCircle(32, 32, 15, badgeColor);
+    const badge = sym[0] || '?';
+    const bw = renderStyled(false, reg, 22, 0, 0, 0, badge, 0, badgeColor);
+    renderStyled(true, reg, 22, 0, Math.floor(32 - bw / 2), 21, badge, badgeText, badgeColor);
+
+    let symSize = 18;
+    while (symSize > 10 && renderStyled(false, reg, symSize, 0, 0, 0, sym, 0, c.panel) > 118) symSize--;
+    renderStyled(true, reg, symSize, 0, 56, headerTop + Math.floor((headerH - symSize) / 2), sym, c.symbol, c.panel);
+
+    const t = localParts();
+    const clock = `${String(t.hour).padStart(2, '0')}:${String(t.min).padStart(2, '0')}`;
+    const cw = renderStyled(false, light, 16, 0, 0, 0, clock, 0, c.panel);
+    renderStyled(true, light, 16, 0, 224 - cw, headerTop + Math.floor((headerH - 16) / 2), clock, c.clock, c.panel);
+
+    const priceStr = q.valid ? finFormatFixed(q.price, q.price < 1 ? 4 : 2, false) : '--';
+    const priceTop = headerTop + headerH + rowGap;
+    const lowerRowsH = 89 - 3 * rowGap;
+    let priceSize = 42;
+    while (priceSize > 12 && renderStyled(false, reg, priceSize, 0, 0, 0, priceStr, 0, c.panel) > 212) priceSize--;
+    let lowerSum = lowerRowsH - priceSize;
+    if (lowerSum < 16) {
+      let maxPriceH = Math.max(8, lowerRowsH - 16);
+      if (priceSize > maxPriceH) priceSize = maxPriceH;
+      lowerSum = Math.max(2, lowerRowsH - priceSize);
+    }
+    let pctSize = Math.round(20 * lowerSum / 35);
+    if (pctSize >= lowerSum) pctSize = lowerSum > 1 ? lowerSum - 1 : 1;
+    let absSize = Math.max(1, lowerSum - pctSize);
+    renderStyled(true, reg, priceSize, 0, 14, priceTop, priceStr, c.price, c.panel);
+
+    const pctY = priceTop + priceSize + rowGap;
+    const absY = pctY + pctSize + rowGap;
+    if (q.valid) {
+      const chg = q.change_abs < 0 ? c.down : c.up;
+      const pctStr = finFormatFixed(q.change_pct, 1, true) + '%';
+      const absStr = finFormatFixed(q.change_abs, 2, true);
+      const pw = renderStyled(false, reg, pctSize, 0, 0, 0, pctStr, 0, c.panel);
+      renderStyled(true, reg, pctSize, 0, 224 - pw, pctY, pctStr, chg, c.panel);
+      const aw = renderStyled(false, light, absSize, 0, 0, 0, absStr, 0, c.panel);
+      renderStyled(true, light, absSize, 0, 224 - aw, absY, absStr, chg, c.panel);
+
+      const cx0 = 18, cx1 = 222, cy0 = 154, cy1 = 198;
+      for (let k = 1; k < 4; k++) {
+        const x = cx0 + Math.floor((cx1 - cx0) * k / 4);
+        drawFastVLine(x, cy0, cy1 - cy0 + 1, c.grid);
+      }
+      for (let k = 1; k < 3; k++) {
+        const y = cy0 + Math.floor((cy1 - cy0) * k / 3);
+        drawFastHLine(cx0, y, cx1 - cx0 + 1, c.grid);
+      }
+      if (q.points && q.points.length >= 2) {
+        let lo = q.points[0], hi = q.points[0];
+        for (const v of q.points) { if (v < lo) lo = v; if (v > hi) hi = v; }
+        if (hi - lo < 1e-9) { hi += 1; lo -= 1; }
+        let px = -1, py = -1;
+        for (let i = 0; i < q.points.length; i++) {
+          const x = Math.round(cx0 + (cx1 - cx0) * i / (q.points.length - 1));
+          const tt = (q.points[i] - lo) / (hi - lo);
+          const y = Math.round(cy1 - tt * (cy1 - cy0));
+          if (px >= 0) {
+            drawLine(px, py, x, y, chg);
+            drawLine(px, py + 1, x, y + 1, chg);
+            drawLine(px + 1, py, x + 1, y, chg);
+          }
+          px = x; py = y;
+        }
+      }
+    } else {
+      renderStyled(true, light, 12, 0, 86, 170, 'loading...', c.muted, c.panel);
+    }
+    renderStyled(true, light, 16, 0, 16, 206, isCryptoSymbol(sym) ? '24h' : '24d', c.range, c.panel);
+  }
+
   function renderMessage(lines) {
     const bg = state.style.bg;
     fillScreen(bg);
@@ -681,13 +997,45 @@
     return clamp(target, 0, 100);
   }
 
+  function tickSimApps(now) {
+    const a = state.apps;
+    if (a.mode === 1 && now >= a.nextSwitch) {
+      a.app = a.app ? 0 : 1;
+      a.nextSwitch = now + a.cycle_s * 1000;
+      const sel = $('simAppChoice');
+      if (sel && document.activeElement !== sel) sel.value = String(a.app);
+    }
+  }
+
+  function tickSimFinance(now) {
+    const f = state.finance;
+    if (!f.symbols.length) return;
+    if (f.stay < 0 && now >= f.nextCycle) {
+      f.current = (f.current + 1) % f.symbols.length;
+      f.nextCycle = now + f.cycle_s * 1000;
+    }
+    if (state.apps.app === 1 && (f.source === 'live' || f.source === 'mixed') &&
+        now - f.lastRefresh >= f.refresh_min * 60000) {
+      f.lastRefresh = now;
+      fetchFinanceLive();
+    }
+  }
+
   function renderAll() {
+    const now = Date.now();
+    if (!state.recovery && state.screenMode === 'normal') {
+      tickSimApps(now);
+      tickSimFinance(now);
+    }
+    ensureFinanceQuotes();
     if (state.recovery) {
       fillScreen(0x0000);
     } else if (state.screenMode === 'message') {
       renderMessage(state.messageLines);
     } else if (state.screenMode === 'off') {
       fillScreen(0x0000);
+    } else if (state.apps.app === 1) {
+      renderFinance();
     } else {
       renderUI();
     }
@@ -703,8 +1051,11 @@
     const t = localParts();
     const timeStr = `${String(t.hour).padStart(2, '0')}:${String(t.min).padStart(2, '0')}:${String(t.sec).padStart(2, '0')}`;
     const ip = state.wifi.ap ? '192.168.4.1 (AP)' : state.wifi.ip;
-    $('statusLine').textContent = `${ip} · ${state.weatherSource} · ${timeStr} · v${FW_VERSION}`;
+    const appName = state.apps.app === 1 ? 'Finance' : 'Weather';
+    const source = state.apps.app === 1 ? `finance ${state.finance.source}` : `weather ${state.weatherSource}`;
+    $('statusLine').textContent = `${ip} · ${appName} · ${source} · ${timeStr} · v${FW_VERSION}`;
     $('simTime').textContent = timeStr;
+    populateSimDevice();
   }
 
   function updateBanner() {
@@ -722,9 +1073,34 @@
       state.wifi.ap ? `AP mode (${state.wifi.apSsid})` : `Connected to ${state.settings.ssid} · ${state.wifi.ip}`;
   }
 
+  const SIM_MODE_TABS = {
+    core: ['network', 'apps', 'files', 'firmware', 'device'],
+    weather: ['weather', 'time', 'style'],
+    finance: ['finance'],
+  };
+  const simModeLast = { core: 'network', weather: 'weather', finance: 'finance' };
+  let simMode = 'core';
+
+  function showMode(mode) {
+    if (!SIM_MODE_TABS[mode]) return;
+    simMode = mode;
+    document.querySelectorAll('.modebtn').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+    document.querySelectorAll('.tabbtn').forEach(b => b.classList.toggle('hidden', !SIM_MODE_TABS[mode].includes(b.dataset.tab)));
+    showTab(simModeLast[mode] || SIM_MODE_TABS[mode][0]);
+  }
+
   function showTab(name) {
+    if (!SIM_MODE_TABS[simMode] || !SIM_MODE_TABS[simMode].includes(name)) return;
+    simModeLast[simMode] = name;
     document.querySelectorAll('.tabpanel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
     document.querySelectorAll('.tabbtn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  }
+
+  function applySimTitle() {
+    const title = 'SmallTV Ultra - Mutli-App simulator ' + FW_VERSION;
+    document.title = title;
+    const h = $('simTitle');
+    if (h) h.textContent = title;
   }
 
   function shouldApOnBoot() {
@@ -1033,6 +1409,32 @@
       const s = JSON.parse(localStorage.getItem(LS_SETTINGS) || 'null');
       if (s) Object.assign(state.settings, s);
     } catch (e) { /* ignore */ }
+    try {
+      const f = JSON.parse(localStorage.getItem(LS_FINANCE) || 'null');
+      if (f) {
+        const syms = Array.isArray(f.symbols) ? f.symbols.map(canonicalSymbol).filter(Boolean).slice(0, 8) : [];
+        if (syms.length) state.finance.symbols = syms;
+        if (Number.isFinite(f.cycle_s)) state.finance.cycle_s = clamp(f.cycle_s, 3, 60);
+        if (Number.isFinite(f.refresh_min)) state.finance.refresh_min = clamp(f.refresh_min, 1, 60);
+        if (!Number.isFinite(f.row_gap) && f.refresh_min === 5) state.finance.refresh_min = 10;
+        if (Number.isFinite(f.row_gap)) state.finance.row_gap = clamp(f.row_gap, 0, 10);
+        state.finance.colors = Object.assign({}, FIN_COLOR_DEFAULT, f.colors || {});
+        state.finance.stay = (f.stay >= 0 && f.stay < state.finance.symbols.length) ? f.stay : -1;
+      }
+    } catch (e) { /* ignore */ }
+    try {
+      const a = JSON.parse(localStorage.getItem(LS_APPS) || 'null');
+      if (a) {
+        state.apps.mode = a.mode ? 1 : 0;
+        state.apps.app = a.app ? 1 : 0;
+        if (Number.isFinite(a.cycle_s)) state.apps.cycle_s = clamp(a.cycle_s, 5, 3600);
+      }
+    } catch (e) { /* ignore */ }
+    state.finance.current = 0;
+    state.finance.nextCycle = Date.now() + state.finance.cycle_s * 1000;
+    state.finance.lastRefresh = Date.now();
+    state.apps.nextSwitch = Date.now() + state.apps.cycle_s * 1000;
+    ensureFinanceQuotes();
     state.weather = sampleWeather();
   }
 
@@ -1192,6 +1594,170 @@
     reader.readAsArrayBuffer(f);
   }
 
+  function escHtml(v) { return String(v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'); }
+  function fmt(n) { return n >= 1048576 ? (n / 1048576).toFixed(2) + ' MiB' : n >= 1024 ? (n / 1024).toFixed(1) + ' KiB' : n + ' B'; }
+  const SIM_BOOT_MS = Date.now();
+
+  function fmtSimUptime(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    return h ? `${h}h ${m}m ${s}s` : (m ? `${m}m ${s}s` : `${s}s`);
+  }
+
+  function populateSimFiles() {
+    const tbody = $('simFilesList');
+    if (!tbody) return;
+    const fontSizes = Object.fromEntries(FONT_ORDER.map(n => [n, b64Bytes(SIM_ASSETS.fonts[n] || '').byteLength]));
+    const rows = [
+      ['/alt.json', 210], ['/config.json', 480], ['/config/finance/config.json', 460],
+      ['/apps/weather/icons/alt_icons.bin', 29024],
+      ['/apps/common/index.html.gz', 1400], ['/apps/common/css/app.css.gz', 2387],
+      ['/apps/common/js/app.js.gz', 6655], ['/apps/common/js/help.js.gz', 3771],
+      ['/apps/finance/js/finance-app.js.gz', 1755],
+      ...FONT_ORDER.filter(n => fontSizes[n]).map(n => [`/apps/common/fonts/${n}.vlw`, fontSizes[n]]),
+    ];
+    tbody.innerHTML = rows.map(([n, sz]) => `<tr><td>${escHtml(n)}</td><td>${fmt(sz)}</td></tr>`).join('');
+  }
+
+  function populateSimDevice() {
+    if (!$('dvIp')) return;
+    const t = localParts();
+    const timeStr = `${String(t.hour).padStart(2, '0')}:${String(t.min).padStart(2, '0')}:${String(t.sec).padStart(2, '0')}`;
+    const dateStr = `${String(t.year).padStart(4, '0')}-${String(t.month).padStart(2, '0')}-${String(t.day).padStart(2, '0')}`;
+    const app = state.apps.app === 1 ? 'Finance' : 'Weather clock';
+    $('dvApp').textContent = app + (state.apps.mode === 1 ? ` · cycling every ${state.apps.cycle_s} s` : '');
+    $('dvIp').textContent = state.wifi.ap ? '192.168.4.1' : state.wifi.ip;
+    $('dvRssi').textContent = state.wifi.ap ? 'AP mode' : '-64 dBm (simulated)';
+    $('dvHeap').textContent = '~19,000 B (simulated)';
+    $('dvTime').textContent = `${dateStr} ${timeStr}`;
+    $('dvVer').textContent = 'v' + FW_VERSION;
+    $('dvUptime').textContent = fmtSimUptime((Date.now() - SIM_BOOT_MS) / 1000);
+    $('dvSyncInt').textContent = '5 min';
+    $('dvSyncDrift').textContent = '0 ms';
+    $('dvSyncSkew').textContent = '0.00 ppm';
+    $('dvSyncCount').textContent = '1';
+    $('dvWxAt').textContent = timeStr;
+    $('dvWxDur').textContent = '~120 ms (simulated)';
+    $('dvWxRes').textContent = state.weatherSource === 'live' ? 'OK' : 'Simulated sample';
+    $('dvWxSvc').textContent = 'HTTP · api.open-meteo.com:80';
+    $('dvWxPath').textContent = '/v1/forecast';
+    $('dvWxParams').textContent = `latitude=${Number(state.settings.lat).toFixed(4)}, longitude=${Number(state.settings.lon).toFixed(4)} · current=temperature_2m,weather_code,is_day · daily=weather_code,temperature_2m_max,temperature_2m_min · forecast_days=4 · timezone=auto`;
+    $('dvWxTimeout').textContent = 'connect 1500 ms · HTTP 8000 ms';
+    $('dvWxRefresh').textContent = state.settings.refresh + ' min';
+    $('dvWxAge').textContent = state.weatherSource === 'live' ? 'live' : 'sample';
+    $('dvWxCounts').textContent = 'simulated';
+  }
+
+  function persistFinance() { localStorage.setItem(LS_FINANCE, JSON.stringify(state.finance)); }
+  function persistApps() { localStorage.setItem(LS_APPS, JSON.stringify(state.apps)); }
+
+  function fillAppsControls() {
+    if (!$('simAppMode')) return;
+    $('simAppMode').value = String(state.apps.mode ?? 0);
+    $('simAppChoice').value = String(state.apps.app ?? 0);
+    $('simAppCycle').value = state.apps.cycle_s ?? 30;
+  }
+
+  function onAppsInput() {
+    const a = state.apps;
+    a.mode = parseInt($('simAppMode').value, 10) ? 1 : 0;
+    a.app = parseInt($('simAppChoice').value, 10) ? 1 : 0;
+    a.cycle_s = clamp(parseInt($('simAppCycle').value, 10) || 30, 5, 3600);
+    a.nextSwitch = Date.now() + a.cycle_s * 1000;
+    persistApps();
+    renderAll();
+  }
+
+  function buildSimFinStay() {
+    const sel = $('simFinStay');
+    if (!sel) return;
+    const cur = String(state.finance.stay ?? -1);
+    sel.innerHTML = '<option value="-1">Cycle through all symbols</option>' +
+      state.finance.symbols.map((n, i) => `<option value="${i}">Stay on ${n}</option>`).join('');
+    sel.value = cur;
+    if (sel.value !== cur) sel.value = '-1';
+  }
+
+  function buildSimFinColors() {
+    const wrap = $('simFinColorRows');
+    if (!wrap) return;
+    const c = state.finance.colors;
+    let rows = '';
+    for (const [k, label] of FIN_COLOR_DEFS) {
+      const v = (c[k] !== undefined) ? c[k] : FIN_COLOR_DEFAULT[k];
+      rows += `<tr><td>${label}</td><td><input id="sim_fc_${k}" type="color" value="${c565hex(v)}" onchange="onFinanceColorInput()"></td></tr>`;
+    }
+    const auto = (c.badge_auto !== undefined) ? !!c.badge_auto : true;
+    rows += `<tr><td>Badge auto colors</td><td><label><input id="sim_fin_badge_auto" type="checkbox"${auto ? ' checked' : ''} onchange="onFinanceColorInput()"> Auto per symbol</label></td></tr>`;
+    wrap.innerHTML = `<div class="tablewrap"><table class="styletable"><thead><tr><th>Component</th><th>Color</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  }
+
+  function syncFinanceControls() {
+    if (!$('simFinSymbols')) return;
+    $('simFinSymbols').value = state.finance.symbols.join(', ');
+    $('simFinCycle').value = state.finance.cycle_s;
+    $('simFinRefresh').value = state.finance.refresh_min;
+    $('simFinRowGap').value = state.finance.row_gap;
+    buildSimFinStay();
+    buildSimFinColors();
+  }
+
+  function onFinanceInput() {
+    const f = state.finance;
+    const syms = parseFinSymbols($('simFinSymbols').value);
+    if (syms.length) f.symbols = syms;
+    f.stay = parseInt($('simFinStay').value, 10);
+    if (!Number.isFinite(f.stay) || f.stay < 0 || f.stay >= f.symbols.length) f.stay = -1;
+    f.cycle_s = clamp(parseInt($('simFinCycle').value, 10) || 8, 3, 60);
+    f.refresh_min = clamp(parseInt($('simFinRefresh').value, 10) || 10, 1, 60);
+    f.row_gap = clamp(parseInt($('simFinRowGap').value, 10) || 0, 0, 10);
+    if (f.current >= f.symbols.length) f.current = 0;
+    f.nextCycle = Date.now() + f.cycle_s * 1000;
+    ensureFinanceQuotes();
+    persistFinance();
+    syncFinanceControls();
+    renderAll();
+  }
+
+  function onFinanceColorInput() {
+    const c = state.finance.colors;
+    for (const [k] of FIN_COLOR_DEFS) {
+      const el = $('sim_fc_' + k);
+      if (el) c[k] = hex565(el.value);
+    }
+    const auto = $('sim_fin_badge_auto');
+    if (auto) c.badge_auto = auto.checked;
+    persistFinance();
+    renderAll();
+  }
+
+  function resetFinColors() {
+    state.finance.colors = Object.assign({}, FIN_COLOR_DEFAULT);
+    persistFinance();
+    buildSimFinColors();
+    renderAll();
+  }
+
+  function initSelectKeyboardNav() {
+    document.addEventListener('keydown', ev => {
+      if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return;
+      const el = ev.target;
+      if (!(el instanceof HTMLSelectElement) || el.disabled || el.multiple) return;
+      if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+      const opts = Array.from(el.options).filter(o => !o.disabled);
+      if (!opts.length) return;
+      let i = opts.findIndex(o => o.value === el.value);
+      if (i < 0) i = 0;
+      else i += (ev.key === 'ArrowDown' ? 1 : -1);
+      if (i < 0) i = opts.length - 1;
+      if (i >= opts.length) i = 0;
+      ev.preventDefault();
+      ev.stopPropagation();
+      el.value = opts[i].value;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }
+
   function initTabsAndControls() {
     for (let h = 0; h < 24; h++) {
       const v = String(h).padStart(2, '0') + ':00';
@@ -1216,13 +1782,17 @@
     $('refresh').addEventListener('change', readSettingsFromInputs);
     $('powerBtn').addEventListener('click', powerCycle);
     $('weatherSource').textContent = state.weatherSource;
+    fillAppsControls();
+    syncFinanceControls();
+    initSelectKeyboardNav();
   }
 
   // Inline HTML handlers resolve against window.
   Object.assign(window, {
-    showTab, scanWifi, saveWifi, enterApMode, searchCity, fetchWeather, useSampleWeather,
+    showTab, showMode, scanWifi, saveWifi, enterApMode, searchCity, fetchWeather, useSampleWeather,
     onTimeInput, resetStyle, applyTheme, copyStyleJson, downloadStyle, loadStyleFile, uploadStyleToDevice,
-    simulateUpload, rebootDevice,
+    simulateUpload, rebootDevice, onAppsInput, onFinanceInput, onFinanceColorInput, resetFinColors,
+    fetchFinanceLive,
   });
 
   function init() {
@@ -1233,10 +1803,14 @@
     buildStyleControls();
     buildThemeOptions();
     updateBanner();
+    applySimTitle();
+    populateSimFiles();
+    showMode('core');
     renderAll();
     setInterval(() => renderAll(), 1000);
-    // Try a live fetch on startup; keep sample weather when offline.
+    // Try live fetches on startup; keep sample data when offline.
     fetchWeather();
+    fetchFinanceLive();
   }
 
   init();

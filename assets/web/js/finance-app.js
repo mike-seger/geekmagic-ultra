@@ -58,6 +58,7 @@ function populateFinance(data){
   if(document.activeElement!==$('finSymbols')) $('finSymbols').value=(s.fin_symbols||[]).join(', ');
   if(document.activeElement!==$('finCycle')) $('finCycle').value=s.fin_cycle_s??8;
   if(document.activeElement!==$('finRefresh')) $('finRefresh').value=s.fin_refresh_min??5;
+  if(document.activeElement!==$('finRowGap')) $('finRowGap').value=s.fin_row_gap??4;
   buildFinStay(s);
   const colors=s.fin_colors||s.colors||FIN_COLOR_DEFAULT;
   const key=JSON.stringify(colors);
@@ -74,6 +75,7 @@ async function saveFinance(){
         symbols:$('finSymbols').value,
         cycle:$('finCycle').value,
         refresh:$('finRefresh').value,
+        row_gap:$('finRowGap').value,
         stay:$('finStay').value,
         badge_auto:c.badge_auto?1:0
       };

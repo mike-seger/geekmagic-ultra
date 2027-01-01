@@ -213,7 +213,7 @@ static void update_brightness() {
 void setup() {
   Serial.begin(115200);
   Serial.println();
-  Serial.println("SmallTV Ultra alternative firmware " ALT_FW_VERSION);
+  Serial.println("SmallTV Ultra - Mutli-App firmware " ALT_FW_VERSION);
   g_boot_ms = millis();
   style_set_defaults();
 
@@ -261,7 +261,7 @@ void setup() {
   ui_begin();
   ui_set_brightness(g_cfg.brightness);
   g_applied_brightness = g_cfg.brightness;
-  ui_show_message("SmallTV Ultra Alt", "v" ALT_FW_VERSION, "starting...");
+  ui_show_message("SmallTV Ultra - Mutli-App", "firmware " ALT_FW_VERSION, "starting...");
 
   if (g_force_ap || !g_cfg.ssid[0]) {
     start_ap();
@@ -286,7 +286,6 @@ void loop() {
     g_last_app = g_cfg.active_app;
     g_need_full_redraw = true;
     if (g_cfg.active_app == 1) finance_ui_invalidate();
-    else g_weather_dirty = true;
     if (g_cfg.app_mode == 1) g_app_next_switch = now_ms + (uint32_t)g_cfg.app_cycle_s * 1000UL;
   }
   timesync_loop();

@@ -26,6 +26,7 @@ The install script uploads them to the matching LittleFS paths on the device.
 from __future__ import annotations
 
 import gzip
+import re
 import shutil
 import struct
 import sys
@@ -61,6 +62,20 @@ OLD_OUTPUT_DIRS = ["icons", "fonts", "css", "js", "tabs"]
 OLD_OUTPUT_FILES = ["index.html", "index.html.gz", "index.html.gt"]
 ICON_MAGIC = b"AIC1"
 ICON_BUF_MAX = 4352
+
+
+def resolved_build_version() -> str:
+    version_js = ROOT / "simulator" / "version.js"
+    if version_js.exists():
+        m = re.search(r'SIM_FW_VERSION\s*=\s*"([^"]*)"', version_js.read_text(encoding="utf-8"))
+        if m:
+            return m.group(1)
+    header = ROOT / "src" / "assets" / "build_version.h"
+    if header.exists():
+        m = re.search(r'ALT_FW_VERSION\s+"([^"]*)"', header.read_text(encoding="utf-8"))
+        if m:
+            return m.group(1)
+    return "dev"
 
 
 def build_icon_pack() -> bytes:
@@ -104,11 +119,15 @@ def main():
         data = to_vlw(load_embedded_font(cfg), cfg["name"])
         (font_dir / f'{cfg["name"]}.vlw').write_bytes(data)
         print(f'apps/common/fonts/{cfg["name"]}.vlw: {len(data)} bytes')
+    build_ver = resolved_build_version()
     for rel, dest in WEB_FILES:
         src = WEB_SRC / rel
         dst = OUT / (dest + ".gz")
         dst.parent.mkdir(parents=True, exist_ok=True)
-        data = gzip.compress(src.read_bytes(), compresslevel=9, mtime=0)
+        payload = src.read_bytes()
+        if rel == "index.html":
+            payload = payload.replace(b"__BUILD_VERSION__", build_ver.encode("utf-8"))
+        data = gzip.compress(payload, compresslevel=9, mtime=0)
         dst.write_bytes(data)
         print(f"{dest}.gz: {len(data)} bytes")
 

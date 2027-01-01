@@ -84,7 +84,9 @@ The build keeps the flash layout identical to the factory firmware so the stock 
   kline endpoints (`qt.gtimg.cn`, `proxy.finance.qq.com`) to stay within the ESP8266
   heap/TLS budget. Settings live in `/config/finance/config.json` (including per-component
   `colors` for background, card, border, badge, text, price, up/down change/chart, muted,
-  grid and range label); symbol changes use partial region redraws to avoid screen flicker.
+  grid and range label, plus configurable `row_gap` px spaced between the four finance
+  rows); the dynamic price font shrinks to respect both width and the fixed row gaps.
+  Symbol changes use partial region redraws to avoid screen flicker.
   The active display app is stored as `app` in `/alt.json`.
 - Reads the existing stock configuration on first boot: `config.json` (Wi-Fi),
   `lon.json` (latitude/longitude), `city.json` (city name / lookup fallback), `unit.json`
@@ -105,10 +107,13 @@ The build keeps the flash layout identical to the factory firmware so the stock 
   opened, keeping the initial page small. The firmware
   embeds only a compact pure-HTML recovery fallback page (`assets/web/fallback.html`) used
   when `/apps/common/index.html.gz` and legacy `/index.html.gz` are missing or LittleFS is unavailable; it supports OTA upload,
-  full-FS tar restore and reboot without JavaScript. Help text lives behind a single `?`
-  button and opens in a nicely formatted overlay.
+  full-FS tar restore and reboot without JavaScript. Inline help text is hidden behind
+  section `?` buttons that open a formatted, auto-sized overlay at 50% viewport width; the
+  global `?` opens the full help overlay. All `<select>` controls support ArrowUp/ArrowDown
+  to select and apply the previous/next entry.
   - Core / Apps: choose stay-on-one-app or cycle between Weather and Finance, starting
-    app and app cycle interval; changes apply immediately (`GET/POST /api/apps`);
+    app and app cycle interval; changes apply immediately and app switches use region/band
+    redraws to avoid a blank-screen flash (`GET/POST /api/apps`);
   - Network: Wi-Fi SSID scan + password, save & restart, AP setup mode;
   - Weather: city search (Open-Meteo geocoding), direct lat/lon entry, °C/°F, refresh interval;
   - Finance: comma-separated crypto/stock symbol list (stock tickers or common names
@@ -215,14 +220,18 @@ The build keeps the flash layout identical to the factory firmware so the stock 
   digits), so seconds, minute and date changes update without
   flashing and without stale digit fragments.
 - HTML/JS simulator in `simulator/`: a standalone 240×240 canvas simulation of the
-  device UX using the same VLW fonts (bundled for the simulator), RLE icons, layout and
-  style schema. It runs
-  the live clock, Open-Meteo or sample weather, brightness/night dimming, Network/Weather/
-  Time/Style/Firmware tabs, simulated AP/STA/OTA/recovery flows, baked theme selection by
-  basename, and live per-element style editing. The Style tab can copy/download/load
-  style JSON (pretty-printed in the same layout as the baked themes) and
-  send it to a device's `/api/style/upload`. Open `simulator/index.html` directly in a browser; assets are embedded in
-  `simulator/assets.js` (regenerate with `python3 scripts/gen_sim_assets.py`).
+  device UX using the same VLW fonts (bundled for the simulator), RLE icons, layouts and
+  style/finance schemas. It supports the full set of device screens — Weather clock,
+  Finance, boot/listing messages, AP setup, recovery and power-off — plus the Apps stay/
+  cycle mode and Finance symbol cycling/colors. It runs the live clock, Open-Meteo and
+  Binance/Tencent live fetches (simulator live quotes refresh every 10 min by default,
+  configurable) with sample fallbacks, brightness/night dimming,
+  Network/Weather/Apps/Finance/Time/Style/Firmware tabs, simulated AP/STA/OTA/recovery
+  flows, baked theme selection by basename, and live per-element style editing. The Style
+  tab can copy/download/load style JSON (pretty-printed in the same layout as the baked
+  themes) and send it to a device's `/api/style/upload`. Open `simulator/index.html`
+  directly in a browser; assets are embedded in `simulator/assets.js` (regenerate with
+  `python3 scripts/gen_sim_assets.py`).
 
 ## Build
 

@@ -626,29 +626,39 @@ void ui_draw_full(const struct tm& lt, const WeatherData& w) {
   if (!g_ui_ready) return;
   date_fit_update(lt);
   UiLayout L = get_layout();
-  tft.fillScreen(g_style.bg);
-
-  tft.drawFastHLine(0, L.top_div_y, 240, g_style.border);
-  tft.drawFastVLine(L.grid_mid_x, L.grid_y, L.grid_bottom - L.grid_y + 1, g_style.border);
-  tft.drawFastHLine(0, L.grid_mid_y, 240, g_style.border);
+  const uint16_t bg = g_style.bg;
 
   g_date_w = 0;
   g_date_x = 0;
   g_time_rect = {0, 0, 0, 0};
   g_sec_rect = {0, 0, 0, 0};
+
+  // Clear and paint one band at a time so an app switch never presents a
+  // completely blank frame between the old and new screens.
+  const int16_t ty = time_y();
+  tft.fillRect(0, 0, 240, ty, bg);
   (void)ui_draw_date(lt);
 
-  int16_t text_col_w = calc_text_col_w(w);
-  for (int i = 0; i < 4; i++) draw_cell_icon(w, i, L, text_col_w);
+  const int16_t time_h = L.top_div_y > ty ? (int16_t)(L.top_div_y - ty) : 0;
+  if (time_h > 0) tft.fillRect(0, ty, 240, time_h, bg);
+  ui_draw_time(lt.tm_hour, lt.tm_min, lt.tm_sec);
 
+  const int16_t div_h = L.grid_y > L.top_div_y ? (int16_t)(L.grid_y - L.top_div_y) : 1;
+  tft.fillRect(0, L.top_div_y, 240, div_h, bg);
+  tft.drawFastHLine(0, L.top_div_y, 240, g_style.border);
+
+  const int16_t text_col_w = calc_text_col_w(w);
   const ElementStyle& day = g_style.el[EL_DAY];
-  for (int i = 0; i < 4; i++) {
+
+  const int16_t row0_h = L.grid_mid_y >= L.grid_y ? (int16_t)(L.grid_mid_y - L.grid_y + 1) : 0;
+  if (row0_h > 0) tft.fillRect(0, L.grid_y, 240, row0_h, bg);
+  for (int i = 0; i < 2; i++) draw_cell_icon(w, i, L, text_col_w);
+  for (int i = 0; i < 2; i++) {
     int x0 = L.cell_left[i & 1];
     int y0 = L.cell_top[i >> 1];
     styled_draw(EL_DAY, x0 + 4, y0 + 4, i == 0 ? "NOW" : WD[w.days[i].wday], day.color);
     draw_high_low(w, i, L);
   }
-
   const ElementStyle& curtemp = g_style.el[EL_CUR_TEMP];
   char tbuf[16];
   format_temp(w.cur_temp, tbuf, sizeof(tbuf));
@@ -656,6 +666,17 @@ void ui_draw_full(const struct tm& lt, const WeatherData& w) {
   int16_t ctx = L.cell_right[0] - 3 - cw;
   if (ctx < L.cell_left[0] + 4) ctx = L.cell_left[0] + 4;
   styled_draw(EL_CUR_TEMP, ctx, L.cell_top[0] + 6, tbuf, curtemp.color);
+  tft.drawFastHLine(0, L.grid_mid_y, 240, g_style.border);
 
-  ui_draw_time(lt.tm_hour, lt.tm_min, lt.tm_sec);
+  const int16_t row1_top = (int16_t)(L.grid_mid_y + 1);
+  const int16_t row1_h = row1_top < 240 ? (int16_t)(240 - row1_top) : 0;
+  if (row1_h > 0) tft.fillRect(0, row1_top, 240, row1_h, bg);
+  for (int i = 2; i < 4; i++) draw_cell_icon(w, i, L, text_col_w);
+  for (int i = 2; i < 4; i++) {
+    int x0 = L.cell_left[i & 1];
+    int y0 = L.cell_top[i >> 1];
+    styled_draw(EL_DAY, x0 + 4, y0 + 4, WD[w.days[i].wday], day.color);
+    draw_high_low(w, i, L);
+  }
+  tft.drawFastVLine(L.grid_mid_x, L.grid_y, L.grid_bottom - L.grid_y + 1, g_style.border);
 }

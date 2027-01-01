@@ -1,7 +1,7 @@
 <section><h2>Finance <button type="button" class="helpinline" onclick="Help.topic('finance')" title="Finance help" aria-label="Finance help">?</button></h2>
 <div class="row">Symbols <input id="finSymbols" size="34" placeholder="BTC, ETH, AAPL, NVDA, MSFT" onchange="saveFinance()"></div>
 <div class="row">Symbol display <select id="finStay" onchange="saveFinance()"><option value="-1">Cycle through all symbols</option></select></div>
-<div class="row">Cycle every <input id="finCycle" type="number" min="3" max="60" onchange="saveFinance()"> s &middot; Refresh every <input id="finRefresh" type="number" min="1" max="60" onchange="saveFinance()"> min</div>
+<div class="row">Cycle every <input id="finCycle" type="number" min="3" max="60" onchange="saveFinance()"> s &middot; Refresh every <input id="finRefresh" type="number" min="1" max="60" onchange="saveFinance()"> min &middot; Row gap <input id="finRowGap" type="number" min="0" max="10" onchange="saveFinance()"> px</div>
 <div id="finColorRows"></div>
 <div class="row"><button onclick="saveFinance()">Save finance settings</button>
 <button class="alt" onclick="resetFinanceColors()">Reset colors</button></div>

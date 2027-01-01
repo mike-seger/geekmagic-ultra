@@ -336,6 +336,11 @@ function populateDevice(){
 async function refresh(){
   try{
     const r=await fetch('/api/status'); st=await r.json();
+    if(st.ver){
+      const title='SmallTV Ultra - Mutli-App firmware '+st.ver;
+      document.title=title;
+      if($('appTitle')) $('appTitle').textContent=title;
+    }
     if($('st').textContent==='Loading…'||$('st').textContent==='device not reachable') $('st').textContent='';
     if($('fwSize')&&st.fw_size!==undefined) $('fwSize').textContent=`Running image: ${fmt(st.fw_size)} (${st.fw_size.toLocaleString()} B) · Max next OTA image: ${fmt(st.fw_max)} (${st.fw_max.toLocaleString()} B)`;
     $('banner').style.display=st.ap?'block':'none';
@@ -380,5 +385,25 @@ function upload(){
   $('msg').textContent='Uploading '+f.name+' ('+Math.round(f.size/1024)+' KB)...';
   x.send(fd);
 }
+function initSelectKeyboardNav(){
+  document.addEventListener('keydown', ev=>{
+    if(ev.key!=='ArrowUp' && ev.key!=='ArrowDown') return;
+    const el=ev.target;
+    if(!(el instanceof HTMLSelectElement) || el.disabled || el.multiple) return;
+    if(ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    const opts=Array.from(el.options).filter(o=>!o.disabled);
+    if(!opts.length) return;
+    let i=opts.findIndex(o=>o.value===el.value);
+    if(i<0) i=0;
+    else i += (ev.key==='ArrowDown' ? 1 : -1);
+    if(i<0) i=opts.length-1;
+    if(i>=opts.length) i=0;
+    ev.preventDefault();
+    ev.stopPropagation();
+    el.value=opts[i].value;
+    el.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+}
+initSelectKeyboardNav();
 showMode('core');
 refresh(); setInterval(refresh, 15000);

@@ -63,7 +63,7 @@
         '<li><b>Stay on one app</b> keeps the selected <b>Display app</b> on screen.</li>' +
         '<li><b>Cycle between apps</b> rotates Weather → Finance → Weather every <b>Cycle every</b> seconds.</li>' +
         '</ul>' +
-        '<p>Changes are applied immediately when a selector is changed.</p>',
+        '<p>Changes are applied immediately when a selector is changed. All dropdown selectors can be navigated with the keyboard: focus one and press ArrowUp / ArrowDown to choose and apply the previous/next entry. App switching uses partial redraws to avoid screen flashes.</p>',
     },
     finance: {
       title: 'Finance help',
@@ -71,7 +71,7 @@
         '<ul>' +
         '<li><b>Crypto:</b> plain symbols get <code>USDT</code> appended (<code>BTC</code> → <code>BTCUSDT</code>); full pairs like <code>ETHUSDT</code> also work.</li>' +
         '<li><b>Stocks:</b> tickers such as <code>AAPL</code>, <code>NVDA</code>, <code>MSFT</code> are detected automatically and use US quotes with a 24-day daily trend chart. Common names are mapped: Apple→AAPL, Nvidia→NVDA, Microsoft→MSFT, Tesla→TSLA, Amazon→AMZN, Alphabet/Google→GOOGL, Meta→META.</li>' +
-        '<li><b>Symbol display:</b> cycle through the list or stay on one selected symbol; <b>Cycle every</b> and <b>Refresh every</b> control timing.</li>' +
+        '<li><b>Symbol display:</b> cycle through the list or stay on one selected symbol; <b>Cycle every</b> and <b>Refresh every</b> control timing. <b>Row gap</b> sets the fixed pixel spacing between the header, price, percentage and absolute-change rows. The dynamic price font shrinks to fit the width, and the percentage/absolute rows scale proportionally to keep the bottom padding constant.</li>' +
         '</ul>' +
         '<p>Component colors are stored under <code>colors</code> in <code>/config/finance/config.json</code>. With <b>Auto per symbol</b> checked, the badge uses the per-symbol palette and automatic contrast text; uncheck it to use the configured Badge and Badge text colors.</p>' +
         '<p>Selectors and color pickers apply immediately; the Save button remains for explicit re-apply.</p>',
@@ -86,7 +86,7 @@
     root.className = 'help';
     const intro = document.createElement('p');
     intro.className = 'help-intro';
-    intro.textContent = 'SmallTV Ultra alternative firmware help. Drag the title bar to move, drag the lower-right corner to resize, and use × to close.';
+    intro.textContent = 'SmallTV Ultra - Mutli-App firmware help. Drag the title bar to move, drag the lower-right corner to resize, and use × to close.';
     root.appendChild(intro);
     SECTIONS.forEach(section => {
       const h = document.createElement('h3');

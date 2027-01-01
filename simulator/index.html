@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SmallTV Ultra · HTML Simulator</title>
+<title>SmallTV Ultra - Mutli-App simulator</title>
 <link rel="stylesheet" href="sim.css">
 </head>
 <body>
 <div class="app">
   <div class="left">
-    <h1>SmallTV Ultra <span>simulator</span></h1>
+    <h1 id="simTitle">SmallTV Ultra - Mutli-App simulator</h1>
     <div id="banner" class="banner" hidden></div>
     <div class="device">
       <div class="screen-frame"><canvas id="screen" width="240" height="240"></canvas></div>
@@ -20,17 +20,26 @@
     </div>
     <div class="hint">
       240×240 canvas rendered 2× (480×480) from the stock VLW fonts and firmware icon RLE data.
-      The clock runs live; weather can be fetched from Open-Meteo or kept as the built-in sample.
+      Supports the Weather clock and Finance screens, app stay/cycle mode, live or sample data, and the same style/finance settings as the firmware.
     </div>
   </div>
 
   <div class="right">
+    <nav class="modes" role="tablist">
+      <button class="modebtn active" data-mode="core" onclick="showMode('core')">Core</button>
+      <button class="modebtn" data-mode="weather" onclick="showMode('weather')">Weather</button>
+      <button class="modebtn" data-mode="finance" onclick="showMode('finance')">Finance</button>
+    </nav>
     <nav class="tabs" role="tablist">
       <button class="tabbtn active" data-tab="network" onclick="showTab('network')">Network</button>
+      <button class="tabbtn" data-tab="apps" onclick="showTab('apps')">Apps</button>
+      <button class="tabbtn" data-tab="files" onclick="showTab('files')">Files</button>
+      <button class="tabbtn" data-tab="firmware" onclick="showTab('firmware')">Firmware</button>
+      <button class="tabbtn" data-tab="device" onclick="showTab('device')">Device</button>
       <button class="tabbtn" data-tab="weather" onclick="showTab('weather')">Weather</button>
       <button class="tabbtn" data-tab="time" onclick="showTab('time')">Time</button>
       <button class="tabbtn" data-tab="style" onclick="showTab('style')">Style</button>
-      <button class="tabbtn" data-tab="firmware" onclick="showTab('firmware')">Firmware</button>
+      <button class="tabbtn" data-tab="finance" onclick="showTab('finance')">Finance</button>
     </nav>
 
     <div id="tab-network" class="tabpanel active">
@@ -56,6 +65,32 @@
         <div class="row"><button onclick="fetchWeather()">Fetch live weather</button>
           <button class="alt" onclick="useSampleWeather()">Use sample</button></div>
         <div id="weatherMsg" class="note"></div>
+      </section>
+    </div>
+
+    <div id="tab-apps" class="tabpanel">
+      <section><h2>Apps</h2>
+        <div class="row">App mode <select id="simAppMode" onchange="onAppsInput()">
+          <option value="0">Stay on one app</option><option value="1">Cycle between apps</option></select></div>
+        <div class="row">Display app <select id="simAppChoice" onchange="onAppsInput()">
+          <option value="0">Weather clock</option><option value="1">Finance</option></select></div>
+        <div class="row">Cycle every <input id="simAppCycle" type="number" min="5" max="3600" onchange="onAppsInput()"> s</div>
+        <div class="note">Cycle mode rotates Weather → Finance → Weather. Stay mode keeps the selected app on screen. Changes are applied immediately.</div>
+      </section>
+    </div>
+
+    <div id="tab-finance" class="tabpanel">
+      <section><h2>Finance</h2>
+        <div class="row">Symbols <input id="simFinSymbols" size="34" onchange="onFinanceInput()"></div>
+        <div class="row">Symbol display <select id="simFinStay" onchange="onFinanceInput()"></select></div>
+        <div class="row">Cycle every <input id="simFinCycle" type="number" min="3" max="60" onchange="onFinanceInput()"> s
+          &middot; Refresh every <input id="simFinRefresh" type="number" min="1" max="60" onchange="onFinanceInput()"> min
+          &middot; Row gap <input id="simFinRowGap" type="number" min="0" max="10" onchange="onFinanceInput()"> px</div>
+        <div id="simFinColorRows"></div>
+        <div class="row"><button class="alt" onclick="resetFinColors()">Reset colors</button>
+          <button class="alt" onclick="fetchFinanceLive()">Fetch live quotes</button>
+          <span id="finMsg" class="note"></span></div>
+        <div class="note">Changes apply immediately to the simulated Finance screen. Crypto/stock symbols and aliases match the device. Live quotes use the same Binance/Tencent endpoints when browser CORS allows (refresh every 10 min by default, configurable above); sample quotes are used otherwise. Row gap fixes the pixel spacing between the header, price, percentage and absolute-change rows; the price font shrinks to fit the width and the lower percentage/absolute rows scale proportionally to keep bottom padding constant.</div>
       </section>
     </div>
 
@@ -100,6 +135,49 @@
         <div class="row"><button class="alt" onclick="rebootDevice()">Reboot</button>
           <button class="alt" onclick="enterApMode()">AP setup mode</button></div>
         <div class="note">Three power cycles within 60 seconds enter recovery mode (AP/web only, display skipped).</div>
+      </section>
+    </div>
+
+    <div id="tab-files" class="tabpanel">
+      <section><h2>LittleFS files</h2>
+        <div class="note">Simulated LittleFS layout preview. The real device Files tab supports browsing, viewing, upload/download, rename/delete and full-FS restore.</div>
+        <div class="tablewrap"><table class="styletable"><thead><tr><th>Name</th><th>Size</th></tr></thead><tbody id="simFilesList"></tbody></table></div>
+      </section>
+    </div>
+
+    <div id="tab-device" class="tabpanel">
+      <section><h2>Device</h2>
+        <div class="tablewrap"><table class="styletable infotable"><tbody>
+          <tr><th>Active app</th><td id="dvApp">&mdash;</td></tr>
+          <tr><th>IP address</th><td id="dvIp">&mdash;</td></tr>
+          <tr><th>Wi-Fi RSSI</th><td id="dvRssi">&mdash;</td></tr>
+          <tr><th>Free heap</th><td id="dvHeap">&mdash;</td></tr>
+          <tr><th>Current time</th><td id="dvTime">&mdash;</td></tr>
+          <tr><th>Firmware</th><td id="dvVer">&mdash;</td></tr>
+          <tr><th>Uptime</th><td id="dvUptime">&mdash;</td></tr>
+        </tbody></table></div>
+      </section>
+      <section><h2>NTP time sync</h2>
+        <div class="tablewrap"><table class="styletable infotable"><tbody>
+          <tr><th>Sync interval</th><td id="dvSyncInt">&mdash;</td></tr>
+          <tr><th>Last drift</th><td id="dvSyncDrift">&mdash;</td></tr>
+          <tr><th>Clock skew correction</th><td id="dvSyncSkew">&mdash;</td></tr>
+          <tr><th>Completed syncs</th><td id="dvSyncCount">&mdash;</td></tr>
+        </tbody></table></div>
+      </section>
+      <section><h2>Weather service</h2>
+        <div class="tablewrap"><table class="styletable infotable"><tbody>
+          <tr><th>Last query</th><td id="dvWxAt">&mdash;</td></tr>
+          <tr><th>Query duration</th><td id="dvWxDur">&mdash;</td></tr>
+          <tr><th>Last result</th><td id="dvWxRes">&mdash;</td></tr>
+          <tr><th>Service</th><td id="dvWxSvc">&mdash;</td></tr>
+          <tr><th>Endpoint</th><td id="dvWxPath">&mdash;</td></tr>
+          <tr><th>Query parameters</th><td id="dvWxParams">&mdash;</td></tr>
+          <tr><th>Connect / HTTP timeout</th><td id="dvWxTimeout">&mdash;</td></tr>
+          <tr><th>Weather refresh</th><td id="dvWxRefresh">&mdash;</td></tr>
+          <tr><th>Data age</th><td id="dvWxAge">&mdash;</td></tr>
+          <tr><th>Requests / failures</th><td id="dvWxCounts">&mdash;</td></tr>
+        </tbody></table></div>
       </section>
     </div>
   </div>
