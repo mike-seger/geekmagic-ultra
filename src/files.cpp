@@ -4,6 +4,7 @@
 
 #include "config.h"
 #include "style.h"
+#include "ui.h"
 
 static const size_t FPATH_MAX = 80;
 static ESP8266WebServer* g_srv = nullptr;
@@ -11,13 +12,21 @@ extern volatile bool g_need_full_redraw;
 
 static void reply(int code, const char* msg) { g_srv->send(code, "text/plain", msg); }
 
+static bool path_in_dir(const char* p, const char* dir) {
+  size_t n = strlen(dir);
+  return !strncmp(p, dir, n) && (p[n] == 0 || p[n] == '/');
+}
+
 static bool is_offload_asset(const char* p) {
+  if (!strcmp(p, "/apps/weather/icons/alt_icons.bin")) return true;
+  if (path_in_dir(p, "/apps/common/fonts")) return true;
+  if (path_in_dir(p, "/apps/weather/fonts")) return true;
   return !strcmp(p, "/icons/alt_icons.bin") || !strcmp(p, "/fonts/AutomateRegular.vlw") ||
          !strcmp(p, "/fonts/AutomateLight.vlw") || !strcmp(p, "/fonts/AutomataRegular.vlw") ||
          !strcmp(p, "/fonts/AutomataLight.vlw") || !strcmp(p, "/fonts/Digital7Mono.vlw");
 }
 
-// Runtime settings, stock fonts and stock web assets are protected.
+// Runtime settings, stock boot fonts and weather-app assets are protected.
 static bool is_protected(const char* p) {
   if (!strcmp(p, "/")) return true;
   if (!strcmp(p, "/alt.json") || !strcmp(p, "/alt_boot") || !strcmp(p, "/city.json") ||
@@ -26,9 +35,11 @@ static bool is_protected(const char* p) {
       !strcmp(p, "/w_i.json")) {
     return true;
   }
+  if (path_in_dir(p, "/config")) return true;
   if (!strcmp(p, "/Alibaba20.vlw") || !strcmp(p, "/apps.vlw")) return true;
-  if (!strncmp(p, "/fonts", 6) && (p[6] == 0 || p[6] == '/')) return true;
-  if (!strncmp(p, "/icons", 6) && (p[6] == 0 || p[6] == '/')) return true;
+  if (path_in_dir(p, "/apps/common/fonts") || path_in_dir(p, "/apps/weather/icons")) {
+    return true;
+  }
   return false;
 }
 
@@ -263,7 +274,7 @@ static void handle_upload_done() {
   }
   bool ok = ensure_parent_dir(g_up_path) && LittleFS.rename(UP_TMP, g_up_path);
   if (!ok && LittleFS.exists(UP_TMP)) LittleFS.remove(UP_TMP);
-  if (ok) g_need_full_redraw = true;
+  if (ok) ui_request_full_redraw(3000);
   reply(ok ? 200 : 500, ok ? "Uploaded" : "Failed");
   g_up_ok = false;
 }

@@ -72,9 +72,17 @@ struct FontHandle {
 static bool open_font(uint8_t fid, FontHandle& h) {
   const StockFontInfo* info = font_info(fid);
   if (!info) return false;
-  char path[40];
-  snprintf(path, sizeof(path), "/fonts/%s.vlw", info->name);
+  char path[64];
+  snprintf(path, sizeof(path), "/apps/common/fonts/%s.vlw", info->name);
   h.file = LittleFS.open(path, "r");
+  if (!h.file) {
+    snprintf(path, sizeof(path), "/apps/weather/fonts/%s.vlw", info->name);
+    h.file = LittleFS.open(path, "r");
+  }
+  if (!h.file) {
+    snprintf(path, sizeof(path), "/fonts/%s.vlw", info->name);
+    h.file = LittleFS.open(path, "r");
+  }
   if (!h.file) {
     snprintf(path, sizeof(path), "/%s.vlw", info->name);
     h.file = LittleFS.open(path, "r");

@@ -12,7 +12,9 @@
 #include "assets/build_version.h"
 #include "config.h"
 #include "files.h"
+#include "finance.h"
 #include "style.h"
+#include "timesync.h"
 #include "vlw.h"
 #include "weather.h"
 #include "webpage.h"
@@ -40,10 +42,121 @@ static void send_json(JsonDocument& doc, int code = 200) {
   server.send(code, "application/json", out);
 }
 
+static const char* web_asset_type(const String& path) {
+  if (path.endsWith(".html")) return "text/html; charset=utf-8";
+  if (path.endsWith(".css")) return "text/css; charset=utf-8";
+  if (path.endsWith(".js")) return "application/javascript; charset=utf-8";
+  if (path.endsWith(".json")) return "application/json; charset=utf-8";
+  if (path.endsWith(".svg")) return "image/svg+xml";
+  if (path.endsWith(".png")) return "image/png";
+  return "application/octet-stream";
+}
+
+static bool send_fs_file(const char* path, const char* type, bool gzip = false) {
+  if (!g_fs_ok) return false;
+  File f = LittleFS.open(path, "r");
+  if (!f) return false;
+  if (f.isDirectory()) {
+    f.close();
+    return false;
+  }
+  server.sendHeader("Cache-Control", "no-cache");
+  if (gzip) {
+    server.sendHeader("Content-Encoding", "gzip");
+    server.sendHeader("Vary", "Accept-Encoding");
+  }
+  server.send(200, type, f, f.size());
+  f.close();
+  return true;
+}
+
+// Web artifacts are stored gzip-compressed as <name>.gz. Prefer that copy,
+// then accept an uncompressed fallback file if one exists.
+static bool send_web_file(const char* logical, const char* type) {
+  char gz[96];
+  snprintf(gz, sizeof(gz), "%s.gz", logical);
+  if (send_fs_file(gz, type, true)) return true;
+  return send_fs_file(logical, type, false);
+}
+
+static bool map_web_path(const String& path, char* out, size_t cap) {
+  const char* s = path.c_str();
+  if (path.startsWith("/apps/")) {
+    return snprintf(out, cap, "%s", s) > 0 && strlen(s) < cap;
+  }
+  if (path == "/index.html") return snprintf(out, cap, "/apps/common/index.html") < (int)cap;
+  if (path.startsWith("/css/")) {
+    return snprintf(out, cap, "/apps/common%s", s) > 0 && strlen(s) + 12 < cap;
+  }
+  if (path == "/js/overlay.js" || path == "/js/vlw-viewer.js" || path == "/js/help.js" ||
+      path == "/js/app.js") {
+    return snprintf(out, cap, "/apps/common%s", s) > 0 && strlen(s) + 12 < cap;
+  }
+  if (path == "/js/icon-viewer.js" || path == "/js/weather-app.js") {
+    return snprintf(out, cap, "/apps/weather%s", s) > 0 && strlen(s) + 13 < cap;
+  }
+  if (path == "/tabs/device.html") {
+    return snprintf(out, cap, "/apps/common/tabs/device.html") < (int)cap;
+  }
+  if (path == "/tabs/weather.html" || path == "/tabs/time.html" || path == "/tabs/style.html") {
+    return snprintf(out, cap, "/apps/weather%s", s) > 0 && strlen(s) + 13 < cap;
+  }
+  return false;
+}
+
+static bool serve_web_asset(const String& path) {
+  if (path != "/index.html" && !path.startsWith("/css/") && !path.startsWith("/js/") &&
+      !path.startsWith("/tabs/") && !path.startsWith("/apps/")) {
+    return false;
+  }
+  if (path.length() >= 80 || path.indexOf("..") >= 0 || path.indexOf('\\') >= 0 ||
+      path.indexOf("//") >= 0) {
+    return false;
+  }
+  char p[80], orig[80];
+  snprintf(orig, sizeof(orig), "%s", path.c_str());
+  if (!map_web_path(path, p, sizeof(p))) return false;
+  const char* type = web_asset_type(path);
+  if (send_web_file(p, type)) return true;
+  return strcmp(p, orig) && send_web_file(orig, type);
+}
+
 static void handle_root() {
+  if (send_web_file("/apps/common/index.html", "text/html; charset=utf-8")) return;
+  if (send_web_file("/index.html", "text/html; charset=utf-8")) return;
   server.sendHeader("Content-Encoding", PAGE_HTML_ENC);
   server.sendHeader("Vary", "Accept-Encoding");
   server.send_P(200, "text/html", (PGM_P)PAGE_HTML_GZ, PAGE_HTML_GZ_LEN);
+}
+
+static void format_local_time(time_t utc, char* out, size_t cap) {
+  if (utc <= 1600000000) {
+    snprintf(out, cap, "no time");
+    return;
+  }
+  int16_t off = (g_cfg.tz_mode == 1) ? (int16_t)(g_cfg.tz_minutes * 60) : g_tz_offset_sec;
+  time_t lt = utc + off;
+  struct tm t;
+  gmtime_r(&lt, &t);
+  snprintf(out, cap, "%04d-%02d-%02d %02d:%02d:%02d", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday,
+           t.tm_hour, t.tm_min, t.tm_sec);
+}
+
+static void fill_finance_colors_json(JsonObject o, const FinanceColors& c) {
+  o["bg"] = c.bg;
+  o["panel"] = c.panel;
+  o["border"] = c.border;
+  o["badge"] = c.badge;
+  o["badge_text"] = c.badge_text;
+  o["symbol"] = c.symbol;
+  o["clock"] = c.clock;
+  o["price"] = c.price;
+  o["up"] = c.up;
+  o["down"] = c.down;
+  o["muted"] = c.muted;
+  o["grid"] = c.grid;
+  o["range"] = c.range;
+  o["badge_auto"] = c.badge_auto;
 }
 
 static void handle_status() {
@@ -72,19 +185,131 @@ static void handle_status() {
   d["tzo"] = g_cfg.tz_minutes / 60.0f;
   d["ssid"] = g_cfg.ssid;
   d["refresh"] = g_cfg.refresh_min;
+  d["sync_min"] = timesync_interval_ms() / 60000UL;
+  d["sync_drift_ms"] = timesync_last_drift_us() / 1000;
+  d["sync_skew_ppm"] = timesync_skew_mppm() / 1000.0f;
+  d["syncs"] = timesync_sync_count();
+  d["uptime_s"] = millis() / 1000UL;
 
   time_t now = time(nullptr);
-  char tbuf[40] = "no time";
-  if (now > 1600000000) {
-    int16_t off = (g_cfg.tz_mode == 1) ? (int16_t)(g_cfg.tz_minutes * 60) : g_tz_offset_sec;
-    time_t lt = now + off;
-    struct tm t;
-    gmtime_r(&lt, &t);
-    snprintf(tbuf, sizeof(tbuf), "%04d-%02d-%02d %02d:%02d:%02d", t.tm_year + 1900, t.tm_mon + 1,
-             t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec);
-  }
+  char tbuf[40];
+  format_local_time(now, tbuf, sizeof(tbuf));
   d["time"] = tbuf;
+
+  char wxbuf[40] = "never";
+  if (g_weather_stats.attempted && now > 1600000000) {
+    uint32_t age_s = (millis() - g_weather_stats.last_start_ms) / 1000UL;
+    format_local_time(now - (time_t)age_s, wxbuf, sizeof(wxbuf));
+  }
+  d["weather_attempted"] = g_weather_stats.attempted ? 1 : 0;
+  d["weather_ok"] = g_weather_stats.ok ? 1 : 0;
+  d["weather_http"] = g_weather_stats.http_code;
+  d["weather_at"] = wxbuf;
+  d["weather_ms"] = g_weather_stats.duration_ms;
+  d["weather_requests"] = g_weather_stats.requests;
+  d["weather_ok_count"] = g_weather_stats.ok_count;
+  d["weather_failures"] = g_weather_stats.fail_count;
+  d["weather_valid"] = g_weather.valid ? 1 : 0;
+  d["weather_age_s"] = g_weather.valid ? (millis() - g_weather.fetched_ms) / 1000UL : 0;
+  d["weather_scheme"] = "http";
+  d["weather_host"] = "api.open-meteo.com";
+  d["weather_port"] = 80;
+  d["weather_path"] = "/v1/forecast";
+  d["weather_timeout_ms"] = 8000;
+  d["weather_connect_timeout_ms"] = 1500;
+
+  d["app"] = g_cfg.active_app;
+  d["app_mode"] = g_cfg.app_mode;
+  d["app_cycle_s"] = g_cfg.app_cycle_s;
+  JsonArray fin_syms = d["fin_symbols"].to<JsonArray>();
+  for (uint8_t i = 0; i < finance_symbol_count(); i++) fin_syms.add(finance_symbol_at(i));
+  d["fin_cycle_s"] = finance_cycle_seconds();
+  d["fin_refresh_min"] = finance_refresh_minutes();
+  d["fin_stay"] = finance_stay_index();
+  fill_finance_colors_json(d["fin_colors"].to<JsonObject>(), finance_colors());
+  d["fin_current"] = finance_current_symbol();
+  double fp = 0, fpc = 0, fpa = 0;
+  if (finance_current_quote(&fp, &fpc, &fpa)) {
+    d["fin_valid"] = 1;
+    d["fin_price"] = fp;
+    d["fin_change_pct"] = fpc;
+    d["fin_change_abs"] = fpa;
+  } else {
+    d["fin_valid"] = 0;
+  }
   send_json(d);
+}
+
+static void handle_finance_get() {
+  JsonDocument d;
+  JsonArray syms = d["symbols"].to<JsonArray>();
+  for (uint8_t i = 0; i < finance_symbol_count(); i++) syms.add(finance_symbol_at(i));
+  d["cycle_s"] = finance_cycle_seconds();
+  d["refresh_min"] = finance_refresh_minutes();
+  d["stay"] = finance_stay_index();
+  fill_finance_colors_json(d["colors"].to<JsonObject>(), finance_colors());
+  send_json(d);
+}
+
+static void handle_apps_get() {
+  JsonDocument d;
+  d["mode"] = g_cfg.app_mode;
+  d["app"] = g_cfg.active_app;
+  d["cycle_s"] = g_cfg.app_cycle_s;
+  send_json(d);
+}
+
+static void handle_apps_post() {
+  uint8_t mode = server.arg("mode").toInt() ? 1 : 0;
+  uint8_t app = server.arg("app").toInt() ? 1 : 0;
+  uint16_t cycle = (uint16_t)constrain(server.arg("cycle").toInt(), 5, 3600);
+  const uint8_t old_app = g_cfg.active_app;
+  g_cfg.app_mode = mode;
+  if (mode == 0 || server.hasArg("app")) g_cfg.active_app = app;
+  g_cfg.app_cycle_s = cycle;
+  config_save();
+  g_need_full_redraw = true;
+  if (g_cfg.active_app != old_app) {
+    if (g_cfg.active_app == 1) finance_ui_invalidate();
+    else g_weather_dirty = true;
+  }
+  server.send(200, "text/plain", "OK");
+}
+
+static void handle_finance_post() {
+  if (!server.hasArg("symbols")) {
+    server.send(400, "text/plain", "Missing symbols");
+    return;
+  }
+  uint8_t cycle = (uint8_t)constrain(server.arg("cycle").toInt(), 3, 60);
+  uint8_t refresh = (uint8_t)constrain(server.arg("refresh").toInt(), 1, 60);
+  int8_t stay = (int8_t)server.arg("stay").toInt();
+  if (server.arg("stay").length() == 0) stay = -1;
+  FinanceColors colors = finance_colors();
+  bool has_colors = false;
+  static const char* COLOR_KEYS[] = {"bg",     "panel", "border", "badge", "badge_text",
+                                     "symbol", "clock", "price",  "up",    "down",
+                                     "muted",  "grid",  "range"};
+  uint16_t* COLOR_FIELDS[] = {&colors.bg,     &colors.panel, &colors.border, &colors.badge,
+                              &colors.badge_text, &colors.symbol, &colors.clock, &colors.price,
+                              &colors.up,     &colors.down,  &colors.muted,  &colors.grid,
+                              &colors.range};
+  for (uint8_t i = 0; i < sizeof(COLOR_KEYS) / sizeof(COLOR_KEYS[0]); i++) {
+    if (server.hasArg(COLOR_KEYS[i])) {
+      *COLOR_FIELDS[i] = (uint16_t)strtoul(server.arg(COLOR_KEYS[i]).c_str(), nullptr, 10);
+      has_colors = true;
+    }
+  }
+  if (server.hasArg("badge_auto")) {
+    colors.badge_auto = server.arg("badge_auto").toInt() != 0;
+    has_colors = true;
+  }
+  if (!finance_set_config(server.arg("symbols"), cycle, refresh, stay,
+                          has_colors ? &colors : nullptr)) {
+    server.send(400, "text/plain", "No valid symbols");
+    return;
+  }
+  server.send(200, "text/plain", "OK");
 }
 
 static void handle_config() {
@@ -443,10 +668,19 @@ static void handle_style_upload_done() {
 }
 
 static void handle_not_found() {
-  if (g_ap_mode && server.method() == HTTP_GET) {
-    server.sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/", true);
-    server.send(302, "text/plain", "");
-    return;
+  if (server.method() == HTTP_GET) {
+    String path = server.uri();
+    if (path == "/index.html" || path.startsWith("/css/") || path.startsWith("/js/") ||
+        path.startsWith("/tabs/") || path.startsWith("/apps/")) {
+      if (serve_web_asset(path)) return;
+      server.send(404, "text/plain", "Not found");
+      return;
+    }
+    if (g_ap_mode) {
+      server.sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/", true);
+      server.send(302, "text/plain", "");
+      return;
+    }
   }
   server.send(404, "text/plain", "Not found");
 }
@@ -457,6 +691,10 @@ void web_begin() {
   server.on("/", HTTP_GET, handle_root);
   server.on("/api/status", HTTP_GET, handle_status);
   server.on("/api/config", HTTP_POST, handle_config);
+  server.on("/api/finance", HTTP_GET, handle_finance_get);
+  server.on("/api/finance", HTTP_POST, handle_finance_post);
+  server.on("/api/apps", HTTP_GET, handle_apps_get);
+  server.on("/api/apps", HTTP_POST, handle_apps_post);
   server.on("/api/style", HTTP_GET, handle_style_get);
   server.on("/api/style/defaults", HTTP_GET, handle_style_defaults_get);
   server.on("/api/style", HTTP_POST, handle_style_post);

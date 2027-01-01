@@ -1,0 +1,18 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SmallTV Ultra Alt recovery</title>
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#0e1115;color:#d7dee6;margin:0;padding:12px;max-width:640px;margin:auto}
+h1{font-size:17px;color:#fff}h2{font-size:14px;color:#19c2e0;margin:0 0 8px}section{background:#1a1f26;border:1px solid #2a323c;border-radius:8px;padding:10px 12px;margin-bottom:10px}
+.row{margin:6px 0;font-size:13px}button{background:#19c2e0;color:#001219;border:0;border-radius:4px;padding:6px 11px;font-weight:600;cursor:pointer;margin:2px 4px 2px 0}
+button.alt{background:#38424e;color:#e8eef5}input[type=file]{color:#d7dee6}a{color:#4fc3f7}
+</style></head><body>
+<h1>SmallTV Ultra &middot; recovery</h1>
+<section><b>Web UI files are missing from LittleFS.</b><p class="row">The embedded recovery page is active. Restore a full LittleFS tar archive below, or upload firmware.</p>
+<form action="/api/files/restore?confirm=replace" method="post" enctype="multipart/form-data">
+<div class="row"><input type="file" name="archive" accept=".tar"><button class="alt">Replace LittleFS (.tar)</button></div></form>
+<div class="row"><a href="/api/files?path=/">/api/files</a> &middot; <a href="/api/status">/api/status</a></div></section>
+<section><h2>Firmware update</h2><form action="/update" method="post" enctype="multipart/form-data">
+<div class="row"><input type="file" name="firmware" accept=".bin"><button>Upload firmware</button></div></form></section>
+<section><form action="/api/reboot" method="post"><button class="alt">Reboot</button></form></section>
+</body></html>

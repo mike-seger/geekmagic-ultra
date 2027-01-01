@@ -17,7 +17,7 @@ Compared with the reference mock-up this build:
   same 4 px padding, and centers the current condition icon in the remaining space;
 - uses the **GeekMagic weather icons** (`n01d…n50d`, transparent 128×128 PNG sources in
   `assets/stock/icons/`, antialiased alpha + RGB565 run-length encoded into the LittleFS
-  `/icons/alt_icons.bin` asset file), not replacement clip art.
+  `/apps/weather/icons/alt_icons.bin` asset file), not replacement clip art.
   V9.0.55 ships a single day-icon set (no night variants); the firmware uses it, as does
   stock;
 - has no outer border/perimeter; only single 1px internal grid lines separate the clock
@@ -68,25 +68,72 @@ The build keeps the flash layout identical to the factory firmware so the stock 
   opportunistically service web requests (with a short DNS/TCP timeout) so an upstream
   outage does not block the configuration pages/APIs.
 - Time from NTP (`pool.ntp.org`, `time.google.com`, `time.cloudflare.com`); if NTP is
-  blocked, the clock falls back to the weather server's HTTP `Date` header.
+  blocked, the clock falls back to the weather server's HTTP `Date` header. The SNTP poll
+  interval is adaptive: it starts at 5 minutes, doubles up to 1280 minutes while measured
+  drift stays below 50 ms, holds in the 50–100 ms band for stability, and halves when drift
+  exceeds 100 ms. The firmware estimates the oscillator skew and applies tiny software
+  corrections between syncs so long intervals stay accurate; `/api/status` reports
+  `sync_min`, `sync_drift_ms`, `sync_skew_ppm` and `syncs`.
+- Optional **Finance** display app (selected from the web **Finance** tab): cycles through
+  a configured list of crypto and US stock symbols (default `BTC`, `ETH`, `SOL`; crypto
+  plain symbols get `USDT` appended, while stock tickers such as `AAPL`, `NVDA`, `MSFT`
+  are detected automatically and common names like Apple/Nvidia/Microsoft are mapped to
+  tickers), showing price, percentage/absolute change and a trend chart (24 h hourly for
+  crypto, 24-day daily for stocks). Crypto data uses the plain-HTTP
+  `data-api.binance.vision` endpoint; US stocks use Tencent plain-HTTP quote and daily
+  kline endpoints (`qt.gtimg.cn`, `proxy.finance.qq.com`) to stay within the ESP8266
+  heap/TLS budget. Settings live in `/config/finance/config.json` (including per-component
+  `colors` for background, card, border, badge, text, price, up/down change/chart, muted,
+  grid and range label); symbol changes use partial region redraws to avoid screen flicker.
+  The active display app is stored as `app` in `/alt.json`.
 - Reads the existing stock configuration on first boot: `config.json` (Wi-Fi),
   `lon.json` (latitude/longitude), `city.json` (city name / lookup fallback), `unit.json`
   (°C/°F), `brt.json` (brightness), `timebrt.json` (night dimming), `w_i.json` (weather
   interval). Its own overrides are saved to `/alt.json`.
-- Web configuration page (dark theme, mobile friendly, tabbed **Network / Weather /
-  Time / Style / Files / Firmware**):
+- Web configuration page (dark theme, mobile friendly) with three modes: **Core**
+  (Network, Apps, Files, Firmware, Device), **Weather** (Weather, Time, Style) and
+  **Finance** (Finance). Hosted from LittleFS as gzip-compressed
+  `.gz` artifacts in the multi-app tree:
+  - `/apps/common/`: `index.html.gz`, `css/app.css.gz`, `js/overlay.js.gz`,
+    `js/vlw-viewer.js.gz`, `js/help.js.gz`, `js/app.js.gz`, `tabs/device.html.gz`
+  - `/apps/weather/`: `js/icon-viewer.js.gz`, `js/weather-app.js.gz`,
+    `tabs/{weather,time,style}.html.gz`, `icons/alt_icons.bin`
+  The firmware serves logical URLs (`/`, `/apps/common/...`, `/apps/weather/...`) with
+  `Content-Encoding: gzip` and also maps legacy `/css/*`, `/js/*`, `/tabs/*`,
+  `/index.html` paths to the new locations for compatibility. The file viewer gunzips
+  `.gz` on the fly. Weather, Time, Style and Device are fetched only when their tab is
+  opened, keeping the initial page small. The firmware
+  embeds only a compact pure-HTML recovery fallback page (`assets/web/fallback.html`) used
+  when `/apps/common/index.html.gz` and legacy `/index.html.gz` are missing or LittleFS is unavailable; it supports OTA upload,
+  full-FS tar restore and reboot without JavaScript. Help text lives behind a single `?`
+  button and opens in a nicely formatted overlay.
+  - Core / Apps: choose stay-on-one-app or cycle between Weather and Finance, starting
+    app and app cycle interval; changes apply immediately (`GET/POST /api/apps`);
   - Network: Wi-Fi SSID scan + password, save & restart, AP setup mode;
   - Weather: city search (Open-Meteo geocoding), direct lat/lon entry, °C/°F, refresh interval;
+  - Finance: comma-separated crypto/stock symbol list (stock tickers or common names
+    like Apple/Nvidia/Microsoft), symbol cycle or stay-on-one-symbol selection, cycle and
+    refresh intervals, and per-component color configuration including background;
+    selectors/color pickers apply immediately (`POST /api/finance`, `GET /api/finance`);
+  - Device: tabular device/status view with IP, RSSI, free heap, local time, firmware
+    version, uptime, adaptive NTP interval/drift/skew/sync count, and weather-service
+    query time, duration, HTTP result, endpoint, query parameters, timeouts, refresh
+    interval, data age and request/failure counts (from `/api/status`);
   - Time: brightness slider, night dimming window, manual UTC offset option;
   - Style: table layout with Element / Font / Size / Weight / Color / Accent columns for
     clock hour, seconds, date, date weekday, weekday, high, low and current temp, plus
     current/forecast icon sizes, bottom margin (default 2 px), grid line colour and
     background. Date and Date Weekday sizes set the ratio of the auto-fitted date line;
     Weekday sizes the forecast/NOW cell labels;
-  - Files: browse the LittleFS, show per-file sizes and total used/free space, view text
-    files inline (JSON is pretty-printed; other text extensions shown raw via
-    `GET /api/file/view?path=...`), download files, upload files (with overwrite
-    confirmation), upload a `.tar` archive to extract
+  - Files: browse the LittleFS, show per-file sizes and total used/free space, and
+    **View** any file in a movable, resizable, closable overlay (`/apps/common/js/overlay.js`).
+    Text/JSON is formatted, images are previewed, `.vlw` fonts render as a glyph grid
+    (`/apps/common/js/vlw-viewer.js` parses the VLW v11 header/glyph table/alpha bitmaps), and
+    `alt_icons.bin` renders the AIC1 weather-icon gallery (`/apps/weather/js/icon-viewer.js`).
+    `.gz` files are gzip-decompressed in the browser before display, so compressed text,
+    VLW or icon files can be inspected directly. Empty/unknown binaries fall back to a
+    hex view. Download files, upload files (with overwrite confirmation), upload a `.tar`
+    archive to extract
     its files/folders into the current folder (protected targets are skipped), create
     folders, rename/move entries, delete files/folders (recursively), download a folder
     as `<folder>.tar` (`GET /api/files/archive?path=/folder`), download the whole
@@ -120,21 +167,21 @@ The build keeps the flash layout identical to the factory firmware so the stock 
   `Alibaba20` and `apps` fonts, five offloaded fonts —
   `AutomateRegular`, `AutomateLight`, `AutomataRegular`, `AutomataLight` and
   `Digital7Mono` — are generated as standard `.vlw` files from the WOFF2/OTF/TTF sources
-  in `assets/stock/fonts/` and live in the LittleFS `/fonts/` directory; the firmware no
+  in `assets/stock/fonts/` and live in the LittleFS `/apps/common/fonts/` directory (legacy `/fonts/` and root paths are still read as fallbacks); the firmware no
   longer embeds them. The Automata trial subset lacks `:`, `-` and `°`; a two-round-dot `:` is generated
   at build time, while `-` and `°` fall back to `Alibaba20`. Digital7Mono lacks `°`, so it
   also falls back to `Alibaba20`. If a font file is missing, UI text falls back to
   `Alibaba20.vlw`; missing weather icons simply draw nothing until
-  `/icons/alt_icons.bin` is installed. Current temp uses the same style attributes as the other temp entries;
+  `/apps/weather/icons/alt_icons.bin` is installed. Current temp uses the same style attributes as the other temp entries;
   current/forecast icon sizes are separate fields. Missing glyphs fall back to
-  `Alibaba20`; bold is synthetic (1 px offset). Style is persisted to `/style.json`.
+  `Alibaba20`; bold is synthetic (1 px offset). Style is persisted to `/config/weather/style.json` (legacy `/style.json` is migrated automatically on boot).
 - Baked-in themes: style JSON files live in [`assets/themes/`](assets/themes). The
   PlatformIO pre-build script [`scripts/embed_style.py`](scripts/embed_style.py) compiles
   every `*.json` into `src/assets/themes.h`; the firmware defaults to the first theme
   (sorted by basename) and the Style tab lets you select them by file basename
   (`default-style`, `default-style-2`, …) via **Apply Theme** or
   `POST /api/theme?name=<basename>`. There is no theme creation/deletion/management;
-  theme files are baked into the image. Runtime `/style.json` (saved from the web UI or
+  theme files are baked into the image. Runtime `/config/weather/style.json` (saved from the web UI or
   uploaded over `/api/style/upload`) overlays the baked-in baseline; manual style edits
   clear the selected theme name. Use **Style → Reset defaults** (or
   `GET /api/style/defaults`) to reload the default theme values without reflashing. The
@@ -193,26 +240,28 @@ cd firmwares/geekmagic/ultra
 Manual build: `~/.platformio/penv/bin/pio run` (output
 `.pio/build/smalltv-ultra/firmware.bin`).
 
-Each build embeds a local-time version `YYYY-MM-DD HH:MM`; the image filename uses that timestamp with `:` replaced by `_`. With icons and the custom fonts offloaded to LittleFS the combined image is ~446 KB (~456 KB), leaving ample OTA headroom; the flash split is the stock 4 MB / 3 MB LittleFS layout
+Each build embeds a local-time version `YYYY-MM-DD HH:MM`; the image filename uses that timestamp with `:` replaced by `_`. With icons, custom fonts and the web UI offloaded to LittleFS the combined image is ~446 KB, leaving ample OTA headroom; the flash split is the stock 4 MB / 3 MB LittleFS layout
 (`eagle.flash.4m3m.ld`), and the eboot bootloader is byte-identical to the stock one.
 
 Generate the offloaded LittleFS asset files with:
 
 ```sh
 python3 scripts/gen_offload_assets.py
-# -> dist/offload/icons/alt_icons.bin + dist/offload/fonts/*.vlw
+# -> dist/offload/apps/{common,weather}/...
 ```
 
 `./upload.sh <device-ip>` performs the complete install: it flashes the newest
 `dist/smalltv-ultra-alt-*.bin`, waits for the reboot, regenerates `dist/offload/` when
-Pillow is available, uploads the icons to `/icons/` and the custom VLW fonts to `/fonts/`,
-verifies their sizes, and removes legacy copies from the root. You can still install
-them manually from the **Files** tab. Missing protected asset files are accepted; once
-installed they are protected like the stock `.vlw` files (updates prompt for
-confirmation). Stock `.vlw` fonts remain in the root for stock-firmware compatibility,
-though the firmware will prefer `/fonts/<name>.vlw` if present. Until assets are uploaded
-the display uses the stock fallback font and skips icons, but the web page and Files tab
-stay usable.
+Pillow is available, uploads the app assets under `/apps/common/` and `/apps/weather/`
+(common shell/css/js/tabs/fonts, weather icons/tabs/js), verifies their sizes, and
+removes the old root-level `/css`, `/js`, `/tabs`, `/icons` and `/fonts` copies. You can
+still install files manually from the **Files** tab. Missing protected asset files are
+accepted; once installed they are protected like the stock `.vlw` files (updates prompt
+for confirmation). Stock boot fonts (`Alibaba20.vlw`, `apps.vlw`), boot counter
+(`alt_boot`) and config JSON files remain in the root for boot/emergency recovery and
+stock-firmware compatibility. Until assets are uploaded the display uses the stock
+fallback font and skips icons; if the web artifacts are missing the embedded recovery
+page remains available (with OTA upload and full-FS restore).
 
 `./upload.sh <device-ip> --assets-only` re-uploads just the assets (regenerating them
 unless `--no-regen` is passed); `--no-assets` flashes firmware only; an explicit
@@ -229,18 +278,29 @@ Runtime UI text uses the device LittleFS `.vlw` fonts `Alibaba20` and `apps` plu
 five offloaded custom `.vlw` fonts; the simulator bundles the same fonts.
 `scripts/gen_offload_assets.py` produces the uploadable `dist/offload/` tree:
 
-- `icons/alt_icons.bin` — magic `AIC1` header + 9 × (offset, length, w, h) entries +
+- `apps/weather/icons/alt_icons.bin` — magic `AIC1` header + 9 × (offset, length, w, h) entries +
   RGB565 + 4-bit alpha run-length icon data (24-bit runs: count/alpha/RGB565; 9 icons at
   64×64, composited and bilinearly scaled at runtime for current and forecast);
-- `fonts/AutomateRegular.vlw`, `fonts/AutomateLight.vlw`,
-  `fonts/AutomataRegular.vlw`, `fonts/AutomataLight.vlw`, `fonts/Digital7Mono.vlw` —
+- `apps/common/fonts/AutomateRegular.vlw`, `apps/common/fonts/AutomateLight.vlw`,
+  `apps/common/fonts/AutomataRegular.vlw`, `apps/common/fonts/AutomataLight.vlw`,
+  `apps/common/fonts/Digital7Mono.vlw` —
   standard VLW v11 fonts rasterized at 43 px digit height with digits, `:`, `-`, `°`,
   weekday/NOW letters. The Automate `:` glyph's horizontal padding is cropped by
   `AUTOMATE_COLON_PAD_CROP` (0.5) in `scripts/gen_assets.py` without scaling the dots.
   Automata lacks `:`, `-` and `°`; its `:` is generated as two circular dots, with its
   advance cropped by `AUTOMATA_COLON_WIDTH_CROP` (0.4), while `-` and `°` still fall back
   to `Alibaba20` on device/simulator. Digital7Mono lacks `°`, which also falls back, and
-  its colon advance is scaled to `colon_width_scale` (0.3).
+  its colon advance is scaled to `colon_width_scale` (0.3);
+- `apps/common/{index.html, css/app.css, js/{overlay,vlw-viewer,help,app,apps-app}.js,
+  tabs/{device,apps}.html}.gz` — common gzip-compressed web shell/core artifacts;
+- `apps/weather/{js/{icon-viewer,weather-app}.js,
+  tabs/{weather,time,style}.html}.gz` — clock/weather app-specific gzip-compressed web
+  logic and tab fragments;
+- `apps/finance/{js/finance-app.js, tabs/finance.html}.gz` — finance app-specific web
+  settings tab and logic. The firmware serves `/` from `/apps/common/index.html.gz`,
+  `/apps/common/*` and `/apps/weather/*` from LittleFS with `Content-Encoding: gzip`, with
+  the embedded recovery fallback if files are absent. Fonts and `alt_icons.bin` stay
+  uncompressed because the firmware reads them directly.
 
 `scripts/gen_assets.py` still produces `src/assets/icons.h` for the simulator/offload
 generator. Re-run `python3 scripts/gen_assets.py` and
@@ -295,9 +355,11 @@ On the device IP, `http://smalltv-ultra-alt.local/` (mDNS), or `http://192.168.4
 | Route | Purpose |
 |---|---|
 | `GET /` | configuration page |
-| `GET /api/status` | JSON status/settings |
+| `GET /api/finance`, `POST /api/finance` | read/update finance symbols, cycle/refresh intervals and stay index |
+| `GET /api/apps`, `POST /api/apps` | read/update active app, stay/cycle mode and app cycle interval |
+| `GET /api/status` | JSON status/settings, including active app/finance quote state, `uptime_s`, adaptive NTP fields (`sync_min`, `sync_drift_ms`, `sync_skew_ppm`, `syncs`) and weather-service stats (`weather_at`, `weather_ms`, `weather_http`, `weather_host`, `weather_path`, etc.) |
 | `POST /api/config` | save `lat,lon,city,unit,refresh,brt,nen,nstart,nend,nb2,tzm,tzo` |
-| `GET /api/style`, `POST /api/style` | read/write runtime per-element font/size/weight/color style (`/style.json`); includes `themes` names and active `theme` |
+| `GET /api/style`, `POST /api/style` | read/write runtime per-element font/size/weight/color style (`/config/weather/style.json`); includes `themes` names and active `theme` |
 | `GET /api/style/defaults` | read the baked-in default theme values from `assets/themes/*.json` |
 | `POST /api/theme?name=<basename>` | apply a baked-in theme by its file basename |
 | `POST /api/style/upload` | upload a style `.json` as multipart form file (field `style` or any file field; max 2 KB) |
@@ -306,7 +368,7 @@ On the device IP, `http://smalltv-ultra-alt.local/` (mDNS), or `http://192.168.4
 | `GET /api/search?q=…` | city search (Open-Meteo geocoding) |
 | `POST /update` | OTA upload (multipart, any file field, e.g. `firmware=@…`) |
 | `GET /api/files?path=/`, `GET /api/file?path=…` | list/download LittleFS files |
-| `GET /api/file/view?path=…` | stream a file inline as `text/plain` (used by the View action) |
+| `GET /api/file/view?path=…` | stream a file inline as `text/plain` (legacy helper; the UI viewer uses `/api/file`) |
 | `GET /api/files/archive[?path=/folder]` | stream full FS or folder `.tar` |
 | `POST /api/files/upload?path=…` | upload one file (multipart) |
 | `POST /api/files/restore?confirm=replace` | replace entire LittleFS from a streamed tar (multipart; UI decompresses `.tgz` first) |
@@ -347,28 +409,69 @@ app-only `firmware.bin` from PlatformIO: always upload the combined eboot+app fi
   `FW-Smalltv-Ultra-*.bin` (all are under the ~532 KB staging limit) through this
   firmware's *Firmware update* page restores the stock firmware and its settings.
 
+## LittleFS multi-app layout
+
+Boot/core files stay in the root so emergency rollback is unchanged:
+
+```
+/
+  alt.json, alt_boot, config.json            (core/boot runtime settings)
+  Alibaba20.vlw, apps.vlw                    (stock boot/fallback fonts)
+  config/
+    common/  brt.json, timebrt.json
+    finance/ config.json (symbols, cycle_s, refresh_min, stay)
+    weather/ style.json, city.json, lon.json, unit.json, w_i.json
+  apps/
+    common/
+      index.html.gz
+      css/app.css.gz
+      tabs/{device,apps}.html.gz
+      js/{overlay,vlw-viewer,help,app,apps-app}.js.gz
+      fonts/{AutomateRegular,AutomateLight,AutomataRegular,AutomataLight,Digital7Mono}.vlw
+      js/{overlay,vlw-viewer,help,app}.js.gz
+      tabs/device.html.gz
+    weather/
+      icons/alt_icons.bin
+      js/{icon-viewer,weather-app}.js.gz
+      tabs/{weather,time,style}.html.gz
+    finance/
+      js/finance-app.js.gz
+      tabs/finance.html.gz
+```
+
+`style.json`, `city.json`, `lon.json` and the other stock config files are migrated
+automatically from their legacy locations into `/config/weather/` or `/config/common/`.
+Runtime lookups prefer the new `apps/common/fonts`, `apps/weather` and `config/*` paths
+and fall back to legacy `/fonts`, `/apps/weather/fonts`, `/icons` and root JSON paths;
+legacy `/css/*`, `/js/*`, `/tabs/*` URLs are mapped to `apps/common`/`apps/weather` for
+compatibility. The embedded recovery page, stock boot fonts, core `alt.json`/`alt_boot`
+and `/config.json` remain independent of `/apps` and `/config`.
+
 ## Files
 
 ```
 platformio.ini           build config (esp12e, 4m3m split, TFT_eSPI setup flags)
 src/main.cpp             boot, Wi-Fi state machine, NTP/time, weather scheduling, UI ticks
+src/timesync.{h,cpp}     adaptive SNTP poll interval + drift measurement
 src/config.{h,cpp}       stock config import + /alt.json persistence
 src/weather.{h,cpp}      Open-Meteo forecast + geocoding, WMO→icon mapping
 src/ui.{h,cpp}           ST7789 layout, RLE icon blitter, styled VLW text renderer
 src/vlw.{h,cpp}          runtime stock .vlw loader + scaled alpha glyph renderer
-src/style.{h,cpp}        /style.json per-element style model + baked-in defaults/validation
+src/style.{h,cpp}        weather-app /config/weather/style.json style model + baked-in defaults/validation
+src/finance.{h,cpp}      finance app: config, Binance klines fetch, 24h sparkline UI
+src/responsive_client.h  shared web-responsive WiFiClient for HTTP fetches
 src/web.{h,cpp}          ESP8266WebServer routes, OTA, AP DNS, /api/style
-src/webpage.h            generated Brotli/gzip configuration page from assets/webpage.html
+src/webpage.h            generated compressed recovery fallback page (embedded; used if the FS web shell is missing)
 src/assets/icons.h       generated icon data (simulator / offload generator input)
 src/assets/themes.h      generated baked-in theme JSON header
 assets/themes/           baked-in theme style JSON files (selected by basename)
-assets/webpage.html      editable configuration page source (embedded compressed)
+assets/web/               web UI sources: index.html, css/app.css, js/{overlay,vlw-viewer,icon-viewer,help,app,weather-app,finance-app,apps-app}.js, tabs/{weather,finance,time,style,device,apps}.html, fallback.html
 assets/stock/            stock icons + fonts (Automate/Automata/Digital7 sources) used by scripts/gen_assets.py
 scripts/font_convert.py  WOFF2/OTF/TTF → VLW conversion helpers
 scripts/gen_assets.py    asset conversion helpers + simulator icon header generator
-scripts/gen_offload_assets.py generates dist/offload/ icon pack + custom VLW fonts
+scripts/gen_offload_assets.py generates dist/offload/apps/{common,weather}/ assets
 scripts/embed_style.py   embeds assets/themes/*.json into src/assets/themes.h before build
-scripts/embed_webpage.py compresses assets/webpage.html into src/webpage.h before build
+scripts/embed_webpage.py compresses assets/web/fallback.html into src/webpage.h before build
 scripts/gen_version.py   generates build_version.h + simulator/version.js timestamp
 scripts/gen_sim_assets.py simulator asset bundle generator (base64 VLW + icon RLE)
 scripts/build.sh         build + copy to dist/ + size/MD5/fit checks

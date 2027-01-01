@@ -23,6 +23,70 @@ static bool read_json(const char* path, JsonDocument& doc) {
   return !err;
 }
 
+static bool ensure_dir_path(const char* path) {
+  if (!g_fs_ok) return false;
+  char tmp[64];
+  strncpy(tmp, path, sizeof(tmp) - 1);
+  tmp[sizeof(tmp) - 1] = 0;
+  for (char* p = tmp + 1;; p++) {
+    if (*p == '/' || *p == 0) {
+      char save = *p;
+      *p = 0;
+      if (!LittleFS.exists(tmp) && !LittleFS.mkdir(tmp)) return false;
+      if (!save) break;
+      *p = save;
+    }
+  }
+  return true;
+}
+
+static bool ensure_parent_dir(const char* path) {
+  char tmp[64];
+  strncpy(tmp, path, sizeof(tmp) - 1);
+  tmp[sizeof(tmp) - 1] = 0;
+  char* slash = strrchr(tmp, '/');
+  if (!slash || slash == tmp) return true;
+  *slash = 0;
+  return ensure_dir_path(tmp);
+}
+
+static bool move_config_file(const char* from, const char* to) {
+  if (!g_fs_ok || !LittleFS.exists(from)) return false;
+  if (LittleFS.exists(to)) {
+    LittleFS.remove(from);
+    return true;
+  }
+  if (!ensure_parent_dir(to)) return false;
+  if (LittleFS.rename(from, to)) return true;
+  File src = LittleFS.open(from, "r");
+  if (!src) return false;
+  File dst = LittleFS.open(to, "w");
+  if (!dst) {
+    src.close();
+    return false;
+  }
+  uint8_t buf[256];
+  bool ok = true;
+  for (;;) {
+    size_t n = src.read(buf, sizeof(buf));
+    if (!n) break;
+    if (dst.write(buf, n) != n) {
+      ok = false;
+      break;
+    }
+  }
+  src.close();
+  dst.close();
+  if (ok) LittleFS.remove(from);
+  else LittleFS.remove(to);
+  return ok;
+}
+
+static bool read_config_json(const char* primary, const char* legacy, JsonDocument& doc) {
+  if (read_json(primary, doc)) return true;
+  return legacy && read_json(legacy, doc);
+}
+
 static int json_int(JsonVariantConst v, int fallback) {
   if (v.is<const char*>()) return atoi(v.as<const char*>());
   if (v.is<int>()) return v.as<int>();
@@ -40,7 +104,7 @@ static void load_stock_defaults() {
   }
 
   doc.clear();
-  if (read_json("/lon.json", doc)) {
+  if (read_config_json("/config/weather/lon.json", "/lon.json", doc)) {
     float lat = doc["lat"] | 999.0f;
     float lon = doc["lon"] | 999.0f;
     if (lat >= -90.0f && lat <= 90.0f && lon >= -180.0f && lon <= 180.0f) {
@@ -51,7 +115,7 @@ static void load_stock_defaults() {
   }
 
   doc.clear();
-  if (read_json("/city.json", doc)) {
+  if (read_config_json("/config/weather/city.json", "/city.json", doc)) {
     const char* cd = doc["cd"] | "";
     const char* ct = doc["ct"] | "";
     const char* loc = doc["loc"] | "";
@@ -60,13 +124,13 @@ static void load_stock_defaults() {
   }
 
   doc.clear();
-  if (read_json("/unit.json", doc)) {
+  if (read_config_json("/config/weather/unit.json", "/unit.json", doc)) {
     const char* tu = doc["t_u"] | "";
     if (strchr(tu, 'F') || strchr(tu, 'f')) g_cfg.temp_unit = 1;
   }
 
   doc.clear();
-  if (read_json("/brt.json", doc)) {
+  if (read_config_json("/config/common/brt.json", "/brt.json", doc)) {
     int brt = json_int(doc["brt"], -999);
     if (brt > -999) {
       if (brt < 0) brt = 0;
@@ -76,7 +140,7 @@ static void load_stock_defaults() {
   }
 
   doc.clear();
-  if (read_json("/timebrt.json", doc)) {
+  if (read_config_json("/config/common/timebrt.json", "/timebrt.json", doc)) {
     g_cfg.night_en = (doc["en"] | 0) ? 1 : 0;
     g_cfg.night_start = (uint8_t)constrain((int)(doc["t1"] | 22), 0, 23);
     g_cfg.night_end = (uint8_t)constrain((int)(doc["t2"] | 7), 0, 23);
@@ -84,7 +148,7 @@ static void load_stock_defaults() {
   }
 
   doc.clear();
-  if (read_json("/w_i.json", doc)) {
+  if (read_config_json("/config/weather/w_i.json", "/w_i.json", doc)) {
     int w_i = json_int(doc["w_i"], 20);
     if (w_i >= 5 && w_i <= 240) g_cfg.refresh_min = (uint16_t)w_i;
   }
@@ -116,6 +180,9 @@ static void load_alt_config() {
   if (doc["tz_mode"].is<int>()) g_cfg.tz_mode = doc["tz_mode"].as<int>() ? 1 : 0;
   if (doc["tz_min"].is<int>()) g_cfg.tz_minutes = (int16_t)constrain(doc["tz_min"].as<int>(), -840, 840);
   if (doc["refresh"].is<int>()) g_cfg.refresh_min = (uint16_t)constrain(doc["refresh"].as<int>(), 5, 240);
+  if (doc["app"].is<int>()) g_cfg.active_app = (uint8_t)(doc["app"].as<int>() == 1 ? 1 : 0);
+  if (doc["app_mode"].is<int>()) g_cfg.app_mode = (uint8_t)(doc["app_mode"].as<int>() ? 1 : 0);
+  if (doc["app_cycle_s"].is<int>()) g_cfg.app_cycle_s = (uint16_t)constrain(doc["app_cycle_s"].as<int>(), 5, 3600);
 }
 
 static constexpr uint32_t RTC_BOOT_MAGIC = 0x414C5431;  // "ALT1"
@@ -148,7 +215,20 @@ void config_load() {
   g_cfg.night_end = 7;
   g_cfg.night_brightness = 10;
   g_cfg.refresh_min = 20;
+  g_cfg.active_app = 0;
+  g_cfg.app_mode = 0;
+  g_cfg.app_cycle_s = 30;
 
+  if (g_fs_ok) {
+    ensure_dir_path("/config/weather");
+    ensure_dir_path("/config/common");
+    move_config_file("/lon.json", "/config/weather/lon.json");
+    move_config_file("/city.json", "/config/weather/city.json");
+    move_config_file("/unit.json", "/config/weather/unit.json");
+    move_config_file("/w_i.json", "/config/weather/w_i.json");
+    move_config_file("/brt.json", "/config/common/brt.json");
+    move_config_file("/timebrt.json", "/config/common/timebrt.json");
+  }
   load_stock_defaults();
   load_alt_config();
 }
@@ -171,6 +251,9 @@ bool config_save() {
   doc["tz_mode"] = g_cfg.tz_mode;
   doc["tz_min"] = g_cfg.tz_minutes;
   doc["refresh"] = g_cfg.refresh_min;
+  doc["app"] = g_cfg.active_app;
+  doc["app_mode"] = g_cfg.app_mode;
+  doc["app_cycle_s"] = g_cfg.app_cycle_s;
 
   File f = LittleFS.open("/alt.tmp", "w");
   if (!f) return false;

@@ -1,14 +1,32 @@
 #!/usr/bin/env python3
-"""Generate the LittleFS asset files used by the firmware (icons + custom VLW fonts).
+"""Generate the LittleFS asset files used by the firmware.
 
 Outputs to dist/offload/:
-  - icons/alt_icons.bin : weather icon RLE table (magic AIC1)
-  - fonts/<Font>.vlw    : Automate/Automata/Digital7Mono VLW fonts
+  - apps/weather/icons/alt_icons.bin       : weather icon RLE table (magic AIC1)
+  - apps/common/fonts/<Font>.vlw            : Automate/Automata/Digital7Mono VLW fonts
+  - apps/common/index.html.gz              : gzip-compressed web UI shell
+  - apps/common/css/app.css.gz             : gzip-compressed common web UI styles
+  - apps/common/js/overlay.js.gz           : overlay helper
+  - apps/common/js/vlw-viewer.js.gz        : VLW preview renderer
+  - apps/common/js/help.js.gz              : help overlay content
+  - apps/common/js/app.js.gz               : common web UI logic
+  - apps/common/js/apps-app.js.gz          : Core Apps tab logic
+  - apps/common/tabs/device.html.gz        : Device/status tab fragment
+  - apps/common/tabs/apps.html.gz          : Core Apps tab fragment
+  - apps/weather/js/icon-viewer.js.gz      : AIC1 alt_icons.bin viewer
+  - apps/weather/js/weather-app.js.gz      : clock/weather web UI logic
+  - apps/weather/tabs/weather.html.gz      : Weather tab fragment
+  - apps/weather/tabs/time.html.gz         : Time tab fragment
+  - apps/weather/tabs/style.html.gz        : Style tab fragment
+  - apps/finance/js/finance-app.js.gz      : finance web UI logic
+  - apps/finance/tabs/finance.html.gz      : Finance tab fragment
 
-The install script uploads them to /icons and /fonts on the device.
+The install script uploads them to the matching LittleFS paths on the device.
 """
 from __future__ import annotations
 
+import gzip
+import shutil
 import struct
 import sys
 from pathlib import Path
@@ -19,7 +37,28 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from font_convert import to_vlw
 from gen_assets import EMBEDDED_FONTS, ICON_CODES, ICON_SIZE, load_embedded_font, rle_icon
 
+WEB_SRC = ROOT / "assets" / "web"
 OUT = ROOT / "dist" / "offload"
+WEB_FILES = [
+    ("index.html", "apps/common/index.html"),
+    ("css/app.css", "apps/common/css/app.css"),
+    ("js/overlay.js", "apps/common/js/overlay.js"),
+    ("js/vlw-viewer.js", "apps/common/js/vlw-viewer.js"),
+    ("js/help.js", "apps/common/js/help.js"),
+    ("js/app.js", "apps/common/js/app.js"),
+    ("tabs/device.html", "apps/common/tabs/device.html"),
+    ("js/apps-app.js", "apps/common/js/apps-app.js"),
+    ("tabs/apps.html", "apps/common/tabs/apps.html"),
+    ("js/icon-viewer.js", "apps/weather/js/icon-viewer.js"),
+    ("js/weather-app.js", "apps/weather/js/weather-app.js"),
+    ("tabs/weather.html", "apps/weather/tabs/weather.html"),
+    ("tabs/time.html", "apps/weather/tabs/time.html"),
+    ("tabs/style.html", "apps/weather/tabs/style.html"),
+    ("js/finance-app.js", "apps/finance/js/finance-app.js"),
+    ("tabs/finance.html", "apps/finance/tabs/finance.html"),
+]
+OLD_OUTPUT_DIRS = ["icons", "fonts", "css", "js", "tabs"]
+OLD_OUTPUT_FILES = ["index.html", "index.html.gz", "index.html.gt"]
 ICON_MAGIC = b"AIC1"
 ICON_BUF_MAX = 4352
 
@@ -47,17 +86,31 @@ def build_icon_pack() -> bytes:
 
 
 def main():
-    icon_dir = OUT / "icons"
-    font_dir = OUT / "fonts"
+    for rel in OLD_OUTPUT_DIRS:
+        shutil.rmtree(OUT / rel, ignore_errors=True)
+    shutil.rmtree(OUT / "apps" / "weather" / "fonts", ignore_errors=True)
+    for rel in OLD_OUTPUT_FILES:
+        old_dst = OUT / rel
+        if old_dst.exists():
+            old_dst.unlink()
+    icon_dir = OUT / "apps" / "weather" / "icons"
+    font_dir = OUT / "apps" / "common" / "fonts"
     icon_dir.mkdir(parents=True, exist_ok=True)
     font_dir.mkdir(parents=True, exist_ok=True)
     icons = build_icon_pack()
     (icon_dir / "alt_icons.bin").write_bytes(icons)
-    print(f"icons/alt_icons.bin: {len(icons)} bytes")
+    print(f"apps/weather/icons/alt_icons.bin: {len(icons)} bytes")
     for cfg in EMBEDDED_FONTS:
         data = to_vlw(load_embedded_font(cfg), cfg["name"])
         (font_dir / f'{cfg["name"]}.vlw').write_bytes(data)
-        print(f'fonts/{cfg["name"]}.vlw: {len(data)} bytes')
+        print(f'apps/common/fonts/{cfg["name"]}.vlw: {len(data)} bytes')
+    for rel, dest in WEB_FILES:
+        src = WEB_SRC / rel
+        dst = OUT / (dest + ".gz")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        data = gzip.compress(src.read_bytes(), compresslevel=9, mtime=0)
+        dst.write_bytes(data)
+        print(f"{dest}.gz: {len(data)} bytes")
 
 
 if __name__ == "__main__":

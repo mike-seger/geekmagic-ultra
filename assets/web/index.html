@@ -1,0 +1,95 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SmallTV Ultra Alt</title>
+<link rel="stylesheet" href="/apps/common/css/app.css"></head><body>
+<div class="topbar"><h1>SmallTV Ultra &middot; Alternative firmware</h1><button type="button" class="helpbtn" onclick="Help.open()" title="Help" aria-label="Help">?</button></div>
+<div id="banner" class="banner"></div>
+<nav class="modes" role="tablist">
+<button class="modebtn active" data-mode="core" onclick="showMode('core')">Core</button>
+<button class="modebtn" data-mode="weather" onclick="showMode('weather')">Weather</button>
+<button class="modebtn" data-mode="finance" onclick="showMode('finance')">Finance</button>
+</nav>
+<div id="st">Loading&hellip;</div>
+
+<nav class="tabs" role="tablist">
+<button class="tabbtn active" data-tab="network" onclick="showTab('network')">Network</button>
+<button class="tabbtn" data-tab="apps" onclick="showTab('apps')">Apps</button>
+<button class="tabbtn" data-tab="files" onclick="showTab('files')">Files</button>
+<button class="tabbtn" data-tab="firmware" onclick="showTab('firmware')">Firmware</button>
+<button class="tabbtn" data-tab="device" onclick="showTab('device')">Device</button>
+<button class="tabbtn" data-tab="weather" onclick="showTab('weather')">Weather</button>
+<button class="tabbtn" data-tab="time" onclick="showTab('time')">Time</button>
+<button class="tabbtn" data-tab="style" onclick="showTab('style')">Style</button>
+<button class="tabbtn" data-tab="finance" onclick="showTab('finance')">Finance</button>
+</nav>
+
+<div id="tab-network" class="tabpanel active">
+<section><h2>Network / Wi-Fi</h2>
+<div class="row">SSID <input id="ssid" size="20"> <button class="alt" onclick="scan()">Scan</button></div>
+<div id="aps"></div>
+<form class="row" onsubmit="return false">Password <input id="pass" type="password" size="20"></form>
+<div class="row"><button onclick="saveWifi()">Save Wi-Fi &amp; restart</button>
+<button class="alt" onclick="apMode()">Restart in AP setup mode</button></div>
+</section>
+</div>
+
+<div id="tab-weather" class="tabpanel"></div>
+
+<div id="tab-finance" class="tabpanel"></div>
+
+<div id="tab-time" class="tabpanel"></div>
+
+<div id="tab-style" class="tabpanel"></div>
+
+<div id="tab-files" class="tabpanel">
+<section><h2>LittleFS files</h2>
+<div id="fsInfo" class="note">Loading&hellip;</div>
+<div id="fsCrumbs" class="row"></div>
+<div class="toolbar">
+<button class="alt" onclick="fsLoad(fsPath)">Refresh</button>
+<button id="fsMk" class="alt" onclick="fsMkdir()">New folder</button>
+<button class="alt" onclick="location.href='/api/files/archive'">Download FS archive</button>
+</div>
+<div class="toolbar uploadrow">
+<span class="grouplabel">Upload</span>
+<input id="fsUp" class="filein" type="file" multiple onchange="showPicked(this)">
+<label for="fsUp" class="pickbtn">Choose files</label>
+<button id="fsUpBtn" class="alt" onclick="fsUpload()">Upload</button>
+<span id="fsUpName" class="fname" hidden></span>
+</div>
+<div class="toolbar uploadrow">
+<span class="grouplabel">Full restore</span>
+<input id="fsRestore" class="filein" type="file" accept=".tar,.tgz,.tar.gz,application/x-tar,application/gzip,application/x-gzip" onchange="showPicked(this)">
+<label for="fsRestore" class="pickbtn">Choose archive</label>
+<button class="alt danger" onclick="fsRestoreArchive()">Replace entire FS</button>
+<span id="fsRestoreName" class="fname" hidden></span>
+</div>
+<div id="fsList" class="tablewrap"></div>
+<div id="fsMsg" class="note"></div>
+</section>
+</div>
+
+<div id="tab-firmware" class="tabpanel">
+<section><h2>Firmware update</h2>
+<div id="fwSize" class="note">Firmware size: loading&hellip;</div>
+<div class="row"><input id="fw" class="filein" type="file" accept=".bin" onchange="showPicked(this)">
+<label for="fw" class="pickbtn">Choose file</label><span id="fwName" class="fname" hidden></span></div>
+<div class="row"><button onclick="upload()">Upload firmware</button></div>
+<progress id="prg" max="100" value="0"></progress>
+<div id="msg"></div>
+</section>
+<section><button class="alt" onclick="reboot()">Reboot</button></section>
+</div>
+
+<div id="tab-apps" class="tabpanel"></div>
+<div id="tab-device" class="tabpanel"></div>
+
+<script src="/apps/common/js/overlay.js"></script>
+<script src="/apps/common/js/vlw-viewer.js"></script>
+<script src="/apps/common/js/help.js"></script>
+<script src="/apps/weather/js/icon-viewer.js"></script>
+<script src="/apps/weather/js/weather-app.js"></script>
+<script src="/apps/finance/js/finance-app.js"></script>
+<script src="/apps/common/js/apps-app.js"></script>
+<script src="/apps/common/js/app.js"></script>
+</body></html>

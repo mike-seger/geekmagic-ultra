@@ -30,6 +30,18 @@ struct WeatherData {
 
 extern WeatherData g_weather;
 
+struct WeatherStats {
+  bool attempted;
+  bool ok;
+  uint16_t http_code;
+  uint32_t last_start_ms;
+  uint32_t duration_ms;
+  uint32_t requests;
+  uint32_t ok_count;
+  uint32_t fail_count;
+};
+extern WeatherStats g_weather_stats;
+
 bool weather_fetch(float lat, float lon);
 bool weather_geocode(const char* query, String& outJson);
 bool weather_geocode_first(const char* query, float& lat, float& lon, char* display,

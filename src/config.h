@@ -19,6 +19,9 @@ struct Settings {
   uint8_t tz_mode;      // 0 = auto (weather API offset), 1 = manual
   int16_t tz_minutes;   // manual UTC offset in minutes
   uint16_t refresh_min; // weather refresh interval, minutes
+  uint8_t active_app;   // 0 = weather clock, 1 = finance
+  uint8_t app_mode;     // 0 = stay on active_app, 1 = cycle apps
+  uint16_t app_cycle_s; // app cycle interval in seconds
 };
 
 extern Settings g_cfg;

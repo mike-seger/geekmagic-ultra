@@ -10,6 +10,8 @@
 
 static TFT_eSPI tft;
 
+TFT_eSPI& ui_tft() { return tft; }
+
 // Layout (240x240): one outer rounded box with a single 1px grid inside.
 // The top cell hugs the date/time; the four cells below are NOW + 3 forecast days.
 static const int OUTER_X = 4, OUTER_Y = 4, OUTER_W = 232, OUTER_H = 232;
@@ -311,7 +313,8 @@ static uint8_t s_icon_data[4352];
 
 static bool load_icon_file(uint8_t idx, IconData& icon) {
   if (!g_fs_ok || idx >= WICON_COUNT) return false;
-  File f = LittleFS.open("/icons/alt_icons.bin", "r");
+  File f = LittleFS.open("/apps/weather/icons/alt_icons.bin", "r");
+  if (!f) f = LittleFS.open("/icons/alt_icons.bin", "r");
   if (!f) f = LittleFS.open("/alt_icons.bin", "r");
   if (!f) return false;
   uint8_t hdr[8];

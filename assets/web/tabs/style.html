@@ -1,0 +1,10 @@
+<section><h2>Style</h2>
+<div class="row">Theme <select id="themeSel" onchange="applyTheme()"></select></div>
+<div id="styleRows"></div>
+<div class="row"><button onclick="saveStyle()">Apply Style</button>
+<button class="alt" onclick="resetStyle()">Reset defaults</button>
+<button class="alt" onclick="downloadStyle()">Download Style JSON</button></div>
+<div class="row"><input id="st_file" class="filein" type="file" accept=".json,application/json" onchange="showPicked(this)">
+<label for="st_file" class="pickbtn">Choose file</label><span id="st_fileName" class="fname" hidden></span>
+<button class="alt" onclick="uploadStyle()">Upload Style JSON</button></div>
+</section>

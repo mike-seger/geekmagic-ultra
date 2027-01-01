@@ -10,6 +10,12 @@
 AltStyle g_style;
 static int8_t g_theme_index = -1;
 
+static const char* STYLE_DIR = "/config/weather";
+static const char* STYLE_PATH = "/config/weather/style.json";
+static const char* STYLE_TMP = "/config/weather/style.tmp";
+static const char* STYLE_OLD_APP = "/apps/weather/style.json";
+static const char* STYLE_LEGACY = "/style.json";
+
 static const uint8_t MIN_SIZE[EL_COUNT] = {20, 10, 8, 8, 8, 8, 8, 8};
 static const uint8_t MAX_SIZE[EL_COUNT] = {58, 58, 20, 20, 20, 16, 16, 16};
 static const uint8_t MIN_CUR_ICON = 20, MAX_CUR_ICON = 48;
@@ -133,7 +139,16 @@ void style_validate() {
 void style_load() {
   style_set_defaults();
   if (!g_fs_ok) return;
-  File f = LittleFS.open("/style.json", "r");
+  bool legacy = false;
+  File f = LittleFS.open(STYLE_PATH, "r");
+  if (!f) {
+    f = LittleFS.open(STYLE_OLD_APP, "r");
+    if (f) legacy = true;
+  }
+  if (!f) {
+    f = LittleFS.open(STYLE_LEGACY, "r");
+    if (f) legacy = true;
+  }
   if (!f) return;
   JsonDocument doc;
   DeserializationError err = deserializeJson(doc, f);
@@ -143,6 +158,7 @@ void style_load() {
   const char* theme = doc["theme"] | "";
   g_theme_index = theme_find(theme);
   style_validate();
+  if (legacy) style_save();
 }
 
 static void save_el(JsonDocument& doc, const char* key, const ElementStyle& e) {
@@ -155,6 +171,8 @@ static void save_el(JsonDocument& doc, const char* key, const ElementStyle& e) {
 
 bool style_save() {
   if (!g_fs_ok) return false;
+  if (!LittleFS.exists("/config") && !LittleFS.mkdir("/config")) return false;
+  if (!LittleFS.exists(STYLE_DIR) && !LittleFS.mkdir(STYLE_DIR)) return false;
   style_validate();
   JsonDocument doc;
   save_el(doc, "clock", g_style.el[EL_CLOCK]);
@@ -173,11 +191,17 @@ bool style_save() {
   doc["bottom_margin"] = g_style.bottom_margin;
   doc["theme"] = style_theme_name();
 
-  File f = LittleFS.open("/style.tmp", "w");
+  File f = LittleFS.open(STYLE_TMP, "w");
   if (!f) return false;
   size_t written = serializeJson(doc, f);
   f.close();
-  if (written < 2) return false;
-  LittleFS.remove("/style.json");
-  return LittleFS.rename("/style.tmp", "/style.json");
+  if (written < 2) {
+    LittleFS.remove(STYLE_TMP);
+    return false;
+  }
+  LittleFS.remove(STYLE_PATH);
+  if (!LittleFS.rename(STYLE_TMP, STYLE_PATH)) return false;
+  if (LittleFS.exists(STYLE_OLD_APP)) LittleFS.remove(STYLE_OLD_APP);
+  if (LittleFS.exists(STYLE_LEGACY)) LittleFS.remove(STYLE_LEGACY);
+  return true;
 }

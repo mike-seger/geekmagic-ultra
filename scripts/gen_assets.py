@@ -136,11 +136,14 @@ AUTOMATE_COLON_PAD_CROP = 0.5
 UI_CHARS = sorted(
     set("0123456789:-°" + "NOW" + "".join(("SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT")))
 )
+FINANCE_CHARS = sorted(set("0123456789.,%+$/-:ABCDEFGHIJKLMNOPQRSTUVWXYZdh"))
 AUTOMATE_FONTS = [
     {"var": "automate_regular", "name": "AutomateRegular",
-     "file": "AutomateRegularW00.woff2", "crop_colon": AUTOMATE_COLON_PAD_CROP},
+     "file": "AutomateRegularW00.woff2", "crop_colon": AUTOMATE_COLON_PAD_CROP,
+     "finance": True},
     {"var": "automate_light", "name": "AutomateLight",
-     "file": "AutomateLightW00.woff2", "crop_colon": AUTOMATE_COLON_PAD_CROP},
+     "file": "AutomateLightW00.woff2", "crop_colon": AUTOMATE_COLON_PAD_CROP,
+     "finance": True},
 ]
 AUTOMATA_FONTS = [
     {"var": "automata_regular", "name": "AutomataRegular",
@@ -164,7 +167,10 @@ def load_embedded_font(cfg: dict):
     from font_convert import (convert_font, crop_glyph_padding_x, make_synthetic_colon,
                               quantize_glyph_alpha4)
 
-    font = convert_font(STOCK / "fonts" / cfg["file"], EMBEDDED_CAP, UI_CHARS,
+    chars = UI_CHARS
+    if cfg.get("finance"):
+        chars = sorted(set(UI_CHARS) | set(FINANCE_CHARS))
+    font = convert_font(STOCK / "fonts" / cfg["file"], EMBEDDED_CAP, chars,
                         allow_missing=cfg.get("allow_missing", False))
     crop = cfg.get("crop_colon", 0)
     if crop > 0:

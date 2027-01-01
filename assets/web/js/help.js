@@ -1,0 +1,114 @@
+/* Help content shown in a floating overlay window. */
+(function (global) {
+  'use strict';
+
+  const SECTIONS = [
+    {
+      title: 'Core modes and apps',
+      html: '<p>The configuration page has three modes: <b>Core</b>, <b>Weather</b> and <b>Finance</b>. Each mode shows only its own tabs. Core contains Network, Apps, Files, Firmware and Device; Weather contains Weather, Time and Style; Finance contains Finance.</p>' +
+        '<p>The Core <b>Apps</b> tab chooses whether the display stays on one app or cycles between Weather and Finance at the configured interval. The Finance tab configures symbols, symbol cycling/refresh intervals and whether to stay on a specific symbol.</p>',
+    },
+    {
+      title: 'Network / Wi-Fi',
+      html: '<p>Saving Wi-Fi writes <code>/alt.json</code> and restarts the device. The stock <code>/config.json</code> is imported first on boot and then overridden by <code>/alt.json</code>.</p>' +
+        '<p>In AP setup mode, join the open network <code>SmallTV-ALT-…</code> and open <code>http://192.168.4.1/</code>.</p>',
+    },
+    {
+      title: 'Weather',
+      html: '<p>Weather comes from Open-Meteo over plain HTTP (no API key). City search resolves the display name and coordinates; you can also enter latitude/longitude directly.</p>' +
+        '<p>The refresh interval controls how often the current condition and the three forecast days are fetched.</p>',
+    },
+    {
+      title: 'Finance',
+      html: '<p>The <b>Finance</b> tab configures the optional finance app and the active display app. Add a comma-separated list of crypto or US stock symbols (up to 8). Crypto plain symbols such as <code>BTC</code> become <code>BTCUSDT</code>; full pairs like <code>ETHUSDT</code> also work. Stock tickers such as <code>AAPL</code>, <code>NVDA</code>, <code>MSFT</code> are detected automatically; common names like Apple, Nvidia and Microsoft are mapped to tickers. The display shows price, percentage/absolute change and a trend chart (24 h hourly for crypto, 24-day daily for stocks).</p>' +
+        '<p>The Finance tab also configures colors for every component (background, card, border, badge, text, price, up/down change and chart, muted, grid, range label); they are stored under <code>colors</code> in <code>/config/finance/config.json</code>. Selectors and color changes apply immediately. Symbol cycling uses partial redraws so the screen no longer flashes. Web assets are loaded from <code>/apps/finance/</code>. Crypto data comes from the plain-HTTP Binance endpoint <code>data-api.binance.vision</code>; US stocks use Tencent plain-HTTP quote and daily kline endpoints (<code>qt.gtimg.cn</code>, <code>proxy.finance.qq.com</code>).</p>',
+    },
+    {
+      title: 'Time & display',
+      html: '<p>Time is synchronised from NTP, falling back to the weather server HTTP <code>Date</code> header when NTP is blocked. The NTP interval adapts from 5 minutes up to 1280 minutes: it grows while drift stays below 50 ms, holds in the 50–100 ms band, and shortens if drift exceeds 100 ms. A small software skew correction (shown in the Firmware tab) keeps the clock aligned between syncs. A manual UTC offset overrides the API timezone offset.</p>' +
+        '<p>Night dimming uses local time and switches between the main brightness and the configured night brightness.</p>',
+    },
+    {
+      title: 'Device',
+      html: '<p>The <b>Device</b> tab shows IP address, Wi-Fi RSSI, free heap, current time, firmware version and uptime, plus the adaptive NTP sync state and weather service query details (last query, duration, HTTP result, endpoint, parameters, timeouts and data age).</p>' +
+        '<p>The Weather, Time, Style and Device tabs are loaded on demand from LittleFS (<code>/apps/weather/tabs/</code> and <code>/apps/common/tabs/</code>), keeping the initial page small.</p>',
+    },
+    {
+      title: 'Style',
+      html: '<p>Themes are baked-in style files selected by their file basename. Fonts are read from LittleFS: stock <code>Alibaba20.vlw</code> / <code>apps.vlw</code> and the custom fonts under <code>/apps/common/fonts/</code>, and style/config data under <code>/config/weather/</code>.</p>' +
+        '<p>Weight is normal or synthetic bold; sizes are cap heights in pixels. The date/weekday line auto-scales to fill the width while preserving the Date / Date Weekday size ratio; Weekday size also controls the forecast/NOW labels.</p>',
+    },
+    {
+      title: 'Files & viewers',
+      html: '<ul>' +
+        '<li><b>View</b> opens any file in a movable, resizable, closable overlay. Text/JSON is formatted, images are previewed, <code>.vlw</code> fonts show a glyph grid, and <code>alt_icons.bin</code> shows the weather icon pack.</li>' +
+        '<li><b>.gz</b> files are gzip-compressed; the viewer and web server decompress them on the fly. Web UI artifacts are hosted in LittleFS under <code>/apps/common/</code> and <code>/apps/weather/</code> (<code>index.html.gz</code>, <code>css/app.css.gz</code>, <code>js/*.js.gz</code>, <code>tabs/*.html.gz</code>).</li>' +
+        '<li>Uploading a <code>.tar</code> extracts it into the current folder; folder <b>Download</b> creates <code>&lt;folder&gt;.tar</code>.</li>' +
+        '<li><b>Download FS archive</b> streams the whole LittleFS as a tar. <b>Replace entire FS</b> replaces all LittleFS contents from an uploaded <code>.tar</code> or <code>.tgz</code> (the browser decompresses <code>.tgz</code> first; the device validates the stream). Keep a backup archive before replacing.</li>' +
+        '<li>Files marked with a lock are protected runtime/settings/font files and cannot be overwritten, moved or deleted.</li>' +
+        '</ul>',
+    },
+    {
+      title: 'Firmware & recovery',
+      html: '<p>OTA accepts a combined eboot+app <code>.bin</code> and validates the image headers and available staging space. The Firmware tab shows the running image size and the maximum next image size.</p>' +
+        '<p>If the hosted web UI files are missing, the firmware embeds a compact recovery page with OTA upload and full-FS restore. Three short power cycles within a minute force AP setup mode.</p>',
+    },
+  ];
+
+  const TOPICS = {
+    apps: {
+      title: 'Apps help',
+      html: '<p>The Apps tab chooses how the display chooses between the two apps.</p>' +
+        '<ul>' +
+        '<li><b>Stay on one app</b> keeps the selected <b>Display app</b> on screen.</li>' +
+        '<li><b>Cycle between apps</b> rotates Weather → Finance → Weather every <b>Cycle every</b> seconds.</li>' +
+        '</ul>' +
+        '<p>Changes are applied immediately when a selector is changed.</p>',
+    },
+    finance: {
+      title: 'Finance help',
+      html: '<p>Add a comma-separated list of up to 8 crypto or US stock symbols.</p>' +
+        '<ul>' +
+        '<li><b>Crypto:</b> plain symbols get <code>USDT</code> appended (<code>BTC</code> → <code>BTCUSDT</code>); full pairs like <code>ETHUSDT</code> also work.</li>' +
+        '<li><b>Stocks:</b> tickers such as <code>AAPL</code>, <code>NVDA</code>, <code>MSFT</code> are detected automatically and use US quotes with a 24-day daily trend chart. Common names are mapped: Apple→AAPL, Nvidia→NVDA, Microsoft→MSFT, Tesla→TSLA, Amazon→AMZN, Alphabet/Google→GOOGL, Meta→META.</li>' +
+        '<li><b>Symbol display:</b> cycle through the list or stay on one selected symbol; <b>Cycle every</b> and <b>Refresh every</b> control timing.</li>' +
+        '</ul>' +
+        '<p>Component colors are stored under <code>colors</code> in <code>/config/finance/config.json</code>. With <b>Auto per symbol</b> checked, the badge uses the per-symbol palette and automatic contrast text; uncheck it to use the configured Badge and Badge text colors.</p>' +
+        '<p>Selectors and color pickers apply immediately; the Save button remains for explicit re-apply.</p>',
+    },
+  };
+
+  function openHelp() {
+    const width = Math.max(300, Math.round(window.innerWidth * 0.5));
+    const height = Math.max(220, Math.min(560, Math.round(window.innerHeight * 0.6)));
+    const win = global.Overlay.open({ title: 'Help', width, height });
+    const root = document.createElement('div');
+    root.className = 'help';
+    const intro = document.createElement('p');
+    intro.className = 'help-intro';
+    intro.textContent = 'SmallTV Ultra alternative firmware help. Drag the title bar to move, drag the lower-right corner to resize, and use × to close.';
+    root.appendChild(intro);
+    SECTIONS.forEach(section => {
+      const h = document.createElement('h3');
+      h.textContent = section.title;
+      const body = document.createElement('div');
+      body.innerHTML = section.html;
+      root.append(h, body);
+    });
+    win.body.appendChild(root);
+  }
+
+  function openTopic(key) {
+    const t = TOPICS[key];
+    if (!t) return;
+    const width = Math.max(300, Math.round(window.innerWidth * 0.5));
+    const win = global.Overlay.open({ title: t.title, width, height: 200 });
+    const root = document.createElement('div');
+    root.className = 'help help-topic';
+    root.innerHTML = t.html;
+    win.body.appendChild(root);
+    if (win.fitHeight) win.fitHeight();
+  }
+
+  global.Help = { open: openHelp, topic: openTopic };
+})(window);

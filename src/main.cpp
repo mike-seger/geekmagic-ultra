@@ -7,7 +7,9 @@
 
 #include "assets/build_version.h"
 #include "config.h"
+#include "finance.h"
 #include "style.h"
+#include "timesync.h"
 #include "ui.h"
 #include "weather.h"
 #include "web.h"
@@ -31,11 +33,22 @@ static uint32_t g_last_weather_ok = 0;
 static uint32_t g_boot_ms = 0;
 static bool g_boot_counter_cleared = false;
 static bool g_ui_drawn = false;
+static bool g_redraw_scheduled = false;
+static uint32_t g_redraw_due = 0;
 static int g_last_sec = -1, g_last_min = -1, g_last_hour = -1, g_last_day = -1;
 static uint32_t g_last_bright_check = 0;
 static uint8_t g_applied_brightness = 255;
 static bool g_no_city_shown = false;
 static uint32_t g_hold_ui_until = 0;
+static uint8_t g_last_app = 255;
+static uint8_t g_last_app_mode = 255;
+static uint16_t g_last_app_cycle_s = 0;
+static uint32_t g_app_next_switch = 0;
+
+void ui_request_full_redraw(uint32_t delay_ms) {
+  g_redraw_due = millis() + delay_ms;
+  g_redraw_scheduled = true;
+}
 
 void app_request_reboot(uint32_t delay_ms) {
   g_reboot_pending = true;
@@ -234,6 +247,7 @@ void setup() {
 
   config_load();
   style_load();
+  finance_begin();
   g_tz_offset_sec = (g_cfg.tz_mode == 1) ? (int16_t)(g_cfg.tz_minutes * 60) : 0;
 
   if (safe_mode) {
@@ -258,6 +272,24 @@ void setup() {
 
 void loop() {
   web_loop();
+  const uint32_t now_ms = millis();
+  if (g_cfg.app_mode != g_last_app_mode || g_cfg.app_cycle_s != g_last_app_cycle_s) {
+    g_last_app_mode = g_cfg.app_mode;
+    g_last_app_cycle_s = g_cfg.app_cycle_s;
+    g_app_next_switch = now_ms + (uint32_t)g_cfg.app_cycle_s * 1000UL;
+  }
+  if (g_cfg.app_mode == 1 && (int32_t)(now_ms - g_app_next_switch) >= 0) {
+    g_cfg.active_app = g_cfg.active_app ? 0 : 1;
+    g_app_next_switch = now_ms + (uint32_t)g_cfg.app_cycle_s * 1000UL;
+  }
+  if (g_cfg.active_app != g_last_app) {
+    g_last_app = g_cfg.active_app;
+    g_need_full_redraw = true;
+    if (g_cfg.active_app == 1) finance_ui_invalidate();
+    else g_weather_dirty = true;
+    if (g_cfg.app_mode == 1) g_app_next_switch = now_ms + (uint32_t)g_cfg.app_cycle_s * 1000UL;
+  }
+  timesync_loop();
 
   if (g_reboot_pending && (int32_t)(millis() - g_reboot_at) >= 0) {
     Serial.println("Rebooting...");
@@ -278,7 +310,8 @@ void loop() {
         // request; upstream outages must not delay web access.
         g_weather_retry_ms = 15000;
         g_weather_next_try = millis() + 2000;
-        ui_show_message("Connected", WiFi.localIP().toString().c_str(), "Loading weather...");
+        ui_show_message("Connected", WiFi.localIP().toString().c_str(),
+                        g_cfg.active_app ? "Loading finance..." : "Loading weather...");
         g_hold_ui_until = millis() + 5000;
       } else if (millis() - g_wifi_connect_start > 25000) {
         Serial.println("WiFi connect timeout");
@@ -294,8 +327,8 @@ void loop() {
     }
   }
 
-  // Weather refresh
-  if (g_sta_ok && !g_ap_mode) {
+  // Weather refresh (only while the weather/clock app is active)
+  if (g_cfg.active_app == 0 && g_sta_ok && !g_ap_mode) {
     uint32_t interval = (uint32_t)g_cfg.refresh_min * 60000UL;
     if (g_weather_dirty) {
       g_weather_dirty = false;
@@ -309,8 +342,22 @@ void loop() {
   }
 
   if (g_sta_ok) MDNS.update();
+  if (g_redraw_scheduled && (int32_t)(millis() - g_redraw_due) >= 0) {
+    g_redraw_scheduled = false;
+    g_need_full_redraw = true;
+  }
   if (ui_is_ready()) {
-    update_ui();
+    if (g_cfg.active_app == 1) {
+      if (g_sta_ok && !g_ap_mode) {
+        finance_loop();
+        if ((int32_t)(millis() - g_hold_ui_until) >= 0) {
+          finance_ui_update(g_need_full_redraw);
+          g_need_full_redraw = false;
+        }
+      }
+    } else {
+      update_ui();
+    }
     update_brightness();
   }
 

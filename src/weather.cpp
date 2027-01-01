@@ -5,51 +5,11 @@
 #include <WiFiClient.h>
 #include <math.h>
 
+#include "responsive_client.h"
 #include "web.h"
 
 WeatherData g_weather;
-
-// WiFiClient that opportunistically services web requests while waiting for
-// upstream data, and uses a short DNS/TCP connect timeout so a dead upstream
-// cannot freeze the configuration UI.
-class ResponsiveWiFiClient : public WiFiClient {
- public:
-  ResponsiveWiFiClient() : WiFiClient() {}
-  ResponsiveWiFiClient(const ResponsiveWiFiClient& other) : WiFiClient(other) {}
-
-  std::unique_ptr<WiFiClient> clone() const override {
-    return std::unique_ptr<WiFiClient>(new ResponsiveWiFiClient(*this));
-  }
-
-  int connect(const char* host, uint16_t port) override {
-    unsigned long saved = _timeout;
-    _timeout = 1500;
-    int r = WiFiClient::connect(host, port);
-    _timeout = saved;
-    return r;
-  }
-
-  int connect(IPAddress ip, uint16_t port) override {
-    unsigned long saved = _timeout;
-    _timeout = 1500;
-    int r = WiFiClient::connect(ip, port);
-    _timeout = saved;
-    return r;
-  }
-
-  int available() override {
-    int n = WiFiClient::available();
-    if (!n) {
-      static uint32_t last = 0;
-      uint32_t now = millis();
-      if (now - last >= 5) {
-        last = now;
-        web_loop();
-      }
-    }
-    return n;
-  }
-};
+WeatherStats g_weather_stats = {};
 
 int days_from_civil(int y, int m, int d) {
   y -= m <= 2;
@@ -84,7 +44,19 @@ static uint8_t wmo_to_wicon(int code) {
   return WICON_03;
 }
 
+static void weather_record(bool ok, int code, uint32_t start_ms) {
+  g_weather_stats.attempted = true;
+  g_weather_stats.ok = ok;
+  g_weather_stats.http_code = code > 0 ? (uint16_t)code : 0;
+  g_weather_stats.last_start_ms = start_ms;
+  g_weather_stats.duration_ms = millis() - start_ms;
+  g_weather_stats.requests++;
+  if (ok) g_weather_stats.ok_count++;
+  else g_weather_stats.fail_count++;
+}
+
 bool weather_fetch(float lat, float lon) {
+  const uint32_t started = millis();
   char url[300];
   snprintf(url, sizeof(url),
            "http://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
@@ -99,10 +71,14 @@ bool weather_fetch(float lat, float lon) {
   http.setReuse(false);
   const char* hdr_keys[] = {"Date"};
   http.collectHeaders(hdr_keys, 1);
-  if (!http.begin(client, url)) return false;
+  if (!http.begin(client, url)) {
+    weather_record(false, 0, started);
+    return false;
+  }
   int code = http.GET();
   if (code != HTTP_CODE_OK) {
     http.end();
+    weather_record(false, code, started);
     return false;
   }
 
@@ -141,11 +117,17 @@ bool weather_fetch(float lat, float lon) {
 
   String payload = http.getString();  // getString() de-chunks the response
   http.end();
-  if (!payload.length()) return false;
+  if (!payload.length()) {
+    weather_record(false, code, started);
+    return false;
+  }
 
   JsonDocument doc;
   DeserializationError err = deserializeJson(doc, payload, DeserializationOption::Filter(filter));
-  if (err) return false;
+  if (err) {
+    weather_record(false, code, started);
+    return false;
+  }
 
   int offset = doc["utc_offset_seconds"] | 0;
 
@@ -157,7 +139,10 @@ bool weather_fetch(float lat, float lon) {
   JsonArray tmax = doc["daily"]["temperature_2m_max"];
   JsonArray tmin = doc["daily"]["temperature_2m_min"];
   int n = (int)tarr.size();
-  if (n < 2 || (int)wc.size() < n || (int)tmax.size() < n) return false;
+  if (n < 2 || (int)wc.size() < n || (int)tmax.size() < n) {
+    weather_record(false, code, started);
+    return false;
+  }
 
   WeatherData next;
   memset(&next, 0, sizeof(next));
@@ -192,6 +177,7 @@ bool weather_fetch(float lat, float lon) {
   next.valid = true;
   next.fetched_ms = millis();
   g_weather = next;
+  weather_record(true, code, started);
   return true;
 }
 

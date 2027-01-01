@@ -2,25 +2,57 @@
 # Install the SmallTV Ultra alternative firmware (and its LittleFS assets).
 #
 # Default: flash the newest dist/smalltv-ultra-alt-*.bin through /update, wait
-# for the reboot, then upload dist/offload/* to /icons and /fonts.
+# for the reboot, then upload dist/offload/* (icons, fonts and .gz web artifacts).
 set -euo pipefail
 cd "$(dirname "$0")"
 
 ASSET_REL=(
-  icons/alt_icons.bin
-  fonts/AutomateRegular.vlw
-  fonts/AutomateLight.vlw
-  fonts/AutomataRegular.vlw
-  fonts/AutomataLight.vlw
-  fonts/Digital7Mono.vlw
+  apps/weather/icons/alt_icons.bin
+  apps/common/fonts/AutomateRegular.vlw
+  apps/common/fonts/AutomateLight.vlw
+  apps/common/fonts/AutomataRegular.vlw
+  apps/common/fonts/AutomataLight.vlw
+  apps/common/fonts/Digital7Mono.vlw
+  apps/common/index.html.gz
+  apps/common/css/app.css.gz
+  apps/common/js/overlay.js.gz
+  apps/common/js/vlw-viewer.js.gz
+  apps/common/js/help.js.gz
+  apps/common/js/app.js.gz
+  apps/common/js/apps-app.js.gz
+  apps/common/tabs/device.html.gz
+  apps/common/tabs/apps.html.gz
+  apps/weather/js/icon-viewer.js.gz
+  apps/weather/js/weather-app.js.gz
+  apps/weather/tabs/weather.html.gz
+  apps/weather/tabs/time.html.gz
+  apps/weather/tabs/style.html.gz
+  apps/finance/js/finance-app.js.gz
+  apps/finance/tabs/finance.html.gz
 )
 ASSET_DST=(
-  /icons/alt_icons.bin
-  /fonts/AutomateRegular.vlw
-  /fonts/AutomateLight.vlw
-  /fonts/AutomataRegular.vlw
-  /fonts/AutomataLight.vlw
-  /fonts/Digital7Mono.vlw
+  /apps/weather/icons/alt_icons.bin
+  /apps/common/fonts/AutomateRegular.vlw
+  /apps/common/fonts/AutomateLight.vlw
+  /apps/common/fonts/AutomataRegular.vlw
+  /apps/common/fonts/AutomataLight.vlw
+  /apps/common/fonts/Digital7Mono.vlw
+  /apps/common/index.html.gz
+  /apps/common/css/app.css.gz
+  /apps/common/js/overlay.js.gz
+  /apps/common/js/vlw-viewer.js.gz
+  /apps/common/js/help.js.gz
+  /apps/common/js/app.js.gz
+  /apps/common/js/apps-app.js.gz
+  /apps/common/tabs/device.html.gz
+  /apps/common/tabs/apps.html.gz
+  /apps/weather/js/icon-viewer.js.gz
+  /apps/weather/js/weather-app.js.gz
+  /apps/weather/tabs/weather.html.gz
+  /apps/weather/tabs/time.html.gz
+  /apps/weather/tabs/style.html.gz
+  /apps/finance/js/finance-app.js.gz
+  /apps/finance/tabs/finance.html.gz
 )
 LEGACY_NAMES=(
   alt_icons.bin
@@ -30,14 +62,26 @@ LEGACY_NAMES=(
   AutomataLight.vlw
   Digital7Mono.vlw
 )
+LEGACY_WEB_PATHS=(
+  index.html
+  index.html.gz
+  index.html.gt
+  css
+  js
+  tabs
+  icons
+  fonts
+  apps/weather/fonts
+  apps/weather/style.json
+)
 
 usage() {
   cat >&2 <<'USAGE'
 Usage: upload.sh <device-ip-or-host> [options] [firmware.bin]
 
 Default (no firmware argument): flash the newest dist image, wait for the
-reboot, then upload all LittleFS offload assets from dist/offload/ to
-/icons and /fonts.
+reboot, then upload all LittleFS offload assets from dist/offload/ (icons,
+apps/common and apps/weather .gz web artifacts/fonts/icons).
 
 Options:
   --assets-only       do not flash; only upload the LittleFS assets
@@ -215,39 +259,40 @@ upload_assets() {
   done
 
   echo "Verifying LittleFS asset files..."
-  local fonts_json icons_json
-  if ! fonts_json="$(curl --fail --show-error --silent --connect-timeout 10 --max-time 30 \
-    "$BASE/api/files?path=/fonts")" ||
-    ! icons_json="$(curl --fail --show-error --silent --connect-timeout 10 --max-time 30 \
-    "$BASE/api/files?path=/icons")"; then
-    echo "error: could not read /api/files for /fonts or /icons" >&2
-    return 1
-  fi
-  FONTS_JSON="$fonts_json" ICONS_JSON="$icons_json" \
-  EXPECTED_REL="${ASSET_REL[*]}" EXPECTED_DST="${ASSET_DST[*]}" \
-  python3 - "$ASSETS_DIR" <<'PY'
-import json, os, sys
-by_dir = {
-    "/fonts": json.loads(os.environ["FONTS_JSON"]),
-    "/icons": json.loads(os.environ["ICONS_JSON"]),
-}
-entries = {d: {e.get("n"): e for e in data.get("e", [])} for d, data in by_dir.items()}
-asset_dir = sys.argv[1]
+  if ! BASE="$BASE" ASSETS_DIR="$ASSETS_DIR" EXPECTED_REL="${ASSET_REL[*]}" \
+    EXPECTED_DST="${ASSET_DST[*]}" python3 - <<'PY'
+import json, os, sys, urllib.parse, urllib.request
+base = os.environ["BASE"].rstrip("/")
+asset_dir = os.environ["ASSETS_DIR"]
 rels = os.environ["EXPECTED_REL"].split()
 dsts = os.environ["EXPECTED_DST"].split()
+by_dir = {}
+
+def list_dir(path):
+    if path not in by_dir:
+        url = base + "/api/files?path=" + urllib.parse.quote(path, safe="")
+        with urllib.request.urlopen(url, timeout=30) as r:
+            by_dir[path] = json.load(r)
+    return {e.get("n"): e for e in by_dir[path].get("e", [])}
+
 missing = []
 for rel, dst in zip(rels, dsts):
     folder, name = dst.rsplit("/", 1)
     want = os.path.getsize(os.path.join(asset_dir, rel))
-    got = entries.get(folder, {}).get(name)
+    got = list_dir(folder).get(name)
     if not got or got.get("s") != want:
         missing.append(dst)
 if missing:
     print("error: LittleFS verification failed for: " + ", ".join(missing), file=sys.stderr)
     sys.exit(1)
-root = by_dir["/icons"]
-print(f"Verified {len(dsts)} assets; LittleFS used {root.get('u', 0)} bytes, free {root.get('f', 0)} bytes.")
+list_dir("/")
+root_data = by_dir["/"]
+print(f"Verified {len(dsts)} assets; LittleFS used {root_data.get('u', 0)} bytes, free {root_data.get('f', 0)} bytes.")
 PY
+  then
+    echo "error: could not verify LittleFS assets" >&2
+    return 1
+  fi
 
   echo "Cleaning legacy root asset copies (if present)..."
   local name code
@@ -260,6 +305,18 @@ PY
       echo "  removed /$name"
     elif [[ "$code" != "404" && "$code" != "000" ]]; then
       echo "  warning: could not remove /$name (HTTP $code)" >&2
+    fi
+  done
+  local rel
+  for rel in "${LEGACY_WEB_PATHS[@]}"; do
+    code="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+      --connect-timeout 10 --max-time 30 -X POST \
+      -H 'Content-Type: application/x-www-form-urlencoded' \
+      --data-urlencode 'op=delete' --data-urlencode "path=/$rel" "$BASE/api/files" || true)"
+    if [[ "$code" == "200" ]]; then
+      echo "  removed /$rel"
+    elif [[ "$code" != "404" && "$code" != "000" ]]; then
+      echo "  warning: could not remove /$rel (HTTP $code)" >&2
     fi
   done
 }
