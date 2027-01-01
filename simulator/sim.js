@@ -1080,27 +1080,63 @@
   };
   const simModeLast = { core: 'network', weather: 'weather', finance: 'finance' };
   let simMode = 'core';
+  let simInfoSub = 'device';
 
-  function showMode(mode) {
+  function updateSimUrl(mode, tab, sub) {
+    let hash = '#' + mode + '/' + tab;
+    if (mode === 'core' && tab === 'device' && sub) hash += '/' + sub;
+    if (location.hash !== hash) {
+      try { history.replaceState(null, '', hash); }
+      catch (e) { location.hash = hash; }
+    }
+  }
+
+  function parseSimLocation() {
+    const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+    const mode = parts[0];
+    if (!SIM_MODE_TABS[mode]) return null;
+    const tab = (parts[1] && SIM_MODE_TABS[mode].includes(parts[1])) ? parts[1] : null;
+    let sub = null;
+    if (mode === 'core' && tab === 'device' && ['device', 'ntp', 'weather'].includes(parts[2])) sub = parts[2];
+    return { mode, tab, sub };
+  }
+
+  function showMode(mode, tab, sub) {
     if (!SIM_MODE_TABS[mode]) return;
     simMode = mode;
     document.querySelectorAll('.modebtn').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
     document.querySelectorAll('.tabbtn').forEach(b => b.classList.toggle('hidden', !SIM_MODE_TABS[mode].includes(b.dataset.tab)));
-    showTab(simModeLast[mode] || SIM_MODE_TABS[mode][0]);
+    const target = (tab && SIM_MODE_TABS[mode].includes(tab)) ? tab : (simModeLast[mode] || SIM_MODE_TABS[mode][0]);
+    showTab(target, { sub });
   }
 
-  function showTab(name) {
+  function showTab(name, opts) {
     if (!SIM_MODE_TABS[simMode] || !SIM_MODE_TABS[simMode].includes(name)) return;
     simModeLast[simMode] = name;
     document.querySelectorAll('.tabpanel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
     document.querySelectorAll('.tabbtn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+    let sub = null;
+    if (name === 'device') {
+      if (opts && opts.sub) simInfoSub = opts.sub;
+      sub = simInfoSub || 'device';
+      showInfoSub(sub, { noUrl: true });
+    }
+    if (!(opts && opts.noUrl)) updateSimUrl(simMode, name, sub);
   }
 
-  function showInfoSub(name) {
+  function showInfoSub(name, opts) {
     const root = $('tab-device');
     if (!root) return;
+    simInfoSub = name;
     root.querySelectorAll('.subtabbtn').forEach(b => b.classList.toggle('active', b.dataset.subtab === name));
     root.querySelectorAll('.subtabpanel').forEach(p => p.classList.toggle('active', p.id === 'info-sub-' + name));
+    if (!(opts && opts.noUrl)) updateSimUrl(simMode, 'device', name);
+  }
+
+  function syncSimLocation() {
+    const loc = parseSimLocation();
+    if (loc) showMode(loc.mode, loc.tab, loc.sub);
+    else showMode('core');
   }
 
   function applySimTitle() {
@@ -1812,7 +1848,8 @@
     updateBanner();
     applySimTitle();
     populateSimFiles();
-    showMode('core');
+    window.addEventListener('hashchange', syncSimLocation);
+    syncSimLocation();
     renderAll();
     setInterval(() => renderAll(), 1000);
     // Try live fetches on startup; keep sample data when offline.

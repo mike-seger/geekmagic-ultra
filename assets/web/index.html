@@ -12,18 +12,18 @@
 <div id="st">Loading&hellip;</div>
 
 <nav class="tabs" role="tablist">
-<button class="tabbtn active" data-tab="network" onclick="showTab('network')">Network</button>
-<button class="tabbtn" data-tab="apps" onclick="showTab('apps')">Apps</button>
-<button class="tabbtn" data-tab="files" onclick="showTab('files')">Files</button>
-<button class="tabbtn" data-tab="firmware" onclick="showTab('firmware')">Firmware</button>
-<button class="tabbtn" data-tab="device" onclick="showTab('device')">Info</button>
-<button class="tabbtn" data-tab="weather" onclick="showTab('weather')">Weather</button>
-<button class="tabbtn" data-tab="time" onclick="showTab('time')">Time</button>
-<button class="tabbtn" data-tab="style" onclick="showTab('style')">Style</button>
-<button class="tabbtn" data-tab="finance" onclick="showTab('finance')">Finance</button>
+<button class="tabbtn hidden" data-tab="network" onclick="showTab('network')">Network</button>
+<button class="tabbtn hidden" data-tab="apps" onclick="showTab('apps')">Apps</button>
+<button class="tabbtn hidden" data-tab="files" onclick="showTab('files')">Files</button>
+<button class="tabbtn hidden" data-tab="firmware" onclick="showTab('firmware')">Firmware</button>
+<button class="tabbtn hidden" data-tab="device" onclick="showTab('device')">Info</button>
+<button class="tabbtn hidden" data-tab="weather" onclick="showTab('weather')">Weather</button>
+<button class="tabbtn hidden" data-tab="time" onclick="showTab('time')">Time</button>
+<button class="tabbtn hidden" data-tab="style" onclick="showTab('style')">Style</button>
+<button class="tabbtn hidden" data-tab="finance" onclick="showTab('finance')">Finance</button>
 </nav>
 
-<div id="tab-network" class="tabpanel active">
+<div id="tab-network" class="tabpanel">
 <section><h2>Network / Wi-Fi</h2>
 <div class="row">SSID <input id="ssid" size="20"> <button class="alt" onclick="scan()">Scan</button></div>
 <div id="aps"></div>

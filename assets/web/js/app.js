@@ -13,26 +13,59 @@ const APP_TAB_PATHS={
   device:'/apps/common/tabs/device.html'
 };
 const tabLoaded={};
-function showMode(mode){
+let currentInfoSub='device';
+function updateUrl(mode, tab, sub){
+  let hash='#'+mode+'/'+tab;
+  if(mode==='core' && tab==='device' && sub) hash+='/'+sub;
+  if(location.hash!==hash){
+    try{ history.replaceState(null,'',hash); }
+    catch(e){ location.hash=hash; }
+  }
+}
+function parseLocation(){
+  const parts=location.hash.replace(/^#\/?/,'').split('/').filter(Boolean);
+  const mode=parts[0];
+  if(!MODE_TABS[mode]) return null;
+  const tab=(parts[1]&&MODE_TABS[mode].includes(parts[1]))?parts[1]:null;
+  let sub=null;
+  if(mode==='core'&&tab==='device'&&['device','ntp','weather'].includes(parts[2])) sub=parts[2];
+  return {mode,tab,sub};
+}
+function showMode(mode, tab, sub){
   if(!MODE_TABS[mode]) return;
   currentMode=mode;
   document.querySelectorAll('.modebtn').forEach(b=>b.classList.toggle('active', b.dataset.mode===mode));
   document.querySelectorAll('.tabbtn').forEach(b=>b.classList.toggle('hidden', !MODE_TABS[mode].includes(b.dataset.tab)));
-  showTab(modeLast[mode]||MODE_TABS[mode][0]);
+  const target=(tab&&MODE_TABS[mode].includes(tab))?tab:(modeLast[mode]||MODE_TABS[mode][0]);
+  showTab(target,{sub});
 }
-function showTab(name){
+function showTab(name, opts){
   if(MODE_TABS[currentMode]&&!MODE_TABS[currentMode].includes(name)) return;
   modeLast[currentMode]=name;
   document.querySelectorAll('.tabpanel').forEach(p=>p.classList.toggle('active', p.id==='tab-'+name));
   document.querySelectorAll('.tabbtn').forEach(b=>b.classList.toggle('active', b.dataset.tab===name));
+  let sub=null;
+  if(name==='device'){
+    if(opts&&opts.sub) currentInfoSub=opts.sub;
+    sub=currentInfoSub||'device';
+    if(tabLoaded.device) showInfoSub(sub,{noUrl:true});
+  }
+  if(!(opts&&opts.noUrl)) updateUrl(currentMode,name,sub);
   if(name==='files' && !fsLoaded) fsLoad('/');
   if(OFFLOADED_TABS.includes(name)) loadTab(name);
 }
-function showInfoSub(name){
+function showInfoSub(name, opts){
   const root=$('tab-device');
   if(!root) return;
+  currentInfoSub=name;
   root.querySelectorAll('.subtabbtn').forEach(b=>b.classList.toggle('active', b.dataset.subtab===name));
   root.querySelectorAll('.subtabpanel').forEach(p=>p.classList.toggle('active', p.id==='info-sub-'+name));
+  if(!(opts&&opts.noUrl)) updateUrl(currentMode,'device',name);
+}
+function syncFromLocation(){
+  const loc=parseLocation();
+  if(loc) showMode(loc.mode,loc.tab,loc.sub);
+  else showMode('core');
 }
 async function loadTab(name){
   const el=$('tab-'+name);
@@ -51,7 +84,7 @@ async function loadTab(name){
       if(typeof initTimeControls==='function') initTimeControls();
       if(typeof populateTime==='function') populateTime(st);
     } else if(name==='style'&&typeof loadStyle==='function') await loadStyle();
-    else if(name==='device'){ populateDevice(); showInfoSub('device'); }
+    else if(name==='device'){ populateDevice(); showInfoSub(currentInfoSub||'device',{noUrl:true}); }
   }catch(e){
     el.innerHTML='<section><div class="note">Failed to load '+esc(APP_TAB_PATHS[name]||('/apps/common/tabs/'+name+'.html'))+': '+esc(e.message||e)+'</div></section>';
   }finally{ delete el.dataset.loading; }
@@ -411,5 +444,6 @@ function initSelectKeyboardNav(){
   });
 }
 initSelectKeyboardNav();
-showMode('core');
+window.addEventListener('hashchange', syncFromLocation);
+syncFromLocation();
 refresh(); setInterval(refresh, 15000);
