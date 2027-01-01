@@ -17,10 +17,9 @@ THEME_DIR = ROOT / "assets" / "themes"
 ICONS_H = ROOT / "src" / "assets" / "icons.h"
 OUT = ROOT / "simulator" / "assets.js"
 
-FONT_NAMES = ["DX60", "DD120", "Alibaba20", "apps",
-              "AutomateRegular", "AutomateLight", "AutomataRegular", "AutomataLight",
-              "Digital7Mono"]
-FONT_IDS = [0, 4, 5, 6, 7, 8, 9, 10, 11]
+STOCK_FONT_NAMES = ["Alibaba20", "apps"]
+FONT_NAMES = STOCK_FONT_NAMES + [cfg["name"] for cfg in EMBEDDED_FONTS]
+FONT_IDS = [5, 6, 7, 8, 9, 10, 11]
 
 
 def parse_icons():
@@ -53,7 +52,7 @@ def parse_themes():
 
 def main():
     fonts = {}
-    for name in FONT_NAMES[:4]:
+    for name in STOCK_FONT_NAMES:
         data = (FONT_DIR / f"{name}.vlw").read_bytes()
         fonts[name] = base64.b64encode(data).decode("ascii")
     for cfg in EMBEDDED_FONTS:

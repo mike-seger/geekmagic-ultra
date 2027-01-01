@@ -4,8 +4,6 @@
 
 // Sparse legacy IDs keep existing /style.json font indexes valid.
 enum StockFontId {
-  STOCK_DX60 = 0,
-  STOCK_DD120 = 4,
   STOCK_ALIBABA20 = 5,
   STOCK_APPS = 6,
   STOCK_AUTOMATE_REGULAR = 7,
@@ -15,7 +13,7 @@ enum StockFontId {
   STOCK_DIGITAL7_MONO = 11,
 };
 
-constexpr uint8_t STOCK_FONT_COUNT = 9;
+constexpr uint8_t STOCK_FONT_COUNT = 7;
 
 uint8_t vlw_font_count();
 uint8_t vlw_font_id_at(uint8_t index);

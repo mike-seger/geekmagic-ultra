@@ -16,7 +16,7 @@
   const FONT_BY_ID = Object.fromEntries(FONT_IDS.map((id, i) => [id, FONT_ORDER[i]]));
   const FONT_ID = Object.fromEntries(FONT_ORDER.map((n, i) => [n, FONT_IDS[i]]));
   const REF0 = {
-    DX60: 43, DD120: 77, Alibaba20: 14, apps: 21,
+    Alibaba20: 14, apps: 21,
     AutomateRegular: 43, AutomateLight: 43, AutomataRegular: 43, AutomataLight: 43,
     Digital7Mono: 43,
   };
@@ -35,14 +35,14 @@
   const STYLE_DEFAULT = THEMES.length
     ? JSON.parse(JSON.stringify(THEMES[0].style))
     : {
-      clock:   { "f": 4, "s": 52, "w": 0, "c": 63488 },
-      seconds: { "f": 4, "s": 42, "w": 0, "c": 59423 },
+      clock:   { "f": 5, "s": 52, "w": 0, "c": 63488 },
+      seconds: { "f": 5, "s": 42, "w": 0, "c": 59423 },
       date:    { "f": 6, "s": 15, "w": 0, "c": 65504 },
       date_day: { "f": 6, "s": 15, "w": 0, "c": 65504 },
       day:     { "f": 6, "s": 15, "w": 0, "c": 65504 },
-      high:    { "f": 4, "s": 16, "w": 0, "c": 62759 },
-      low:     { "f": 4, "s": 16, "w": 0, "c": 36575 },
-      curtemp: { "f": 4, "s": 15, "w": 0, "c": 65535 },
+      high:    { "f": 5, "s": 16, "w": 0, "c": 62759 },
+      low:     { "f": 5, "s": 16, "w": 0, "c": 36575 },
+      curtemp: { "f": 5, "s": 15, "w": 0, "c": 65535 },
       accent: 2016,
       border: 4878,
       bg: 0,
@@ -105,7 +105,7 @@
     for (const d of STYLE_DEFS) {
       const e = st[d.key] || (st[d.key] = clone(STYLE_DEFAULT[d.key]));
       const fid = parseInt(e.f, 10) || 0;
-      e.f = FONT_BY_ID[fid] ? fid : FONT_ID.DX60;
+      e.f = FONT_BY_ID[fid] ? fid : FONT_ID.Alibaba20;
       e.s = clamp(parseInt(e.s, 10) || 13, d.min, d.max);
       e.w = e.w ? 1 : 0;
       e.c = clamp(parseInt(e.c, 10) || 0, 0, 0xFFFF);

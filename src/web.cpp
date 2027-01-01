@@ -11,6 +11,7 @@
 
 #include "assets/build_version.h"
 #include "config.h"
+#include "files.h"
 #include "style.h"
 #include "vlw.h"
 #include "weather.h"
@@ -40,7 +41,7 @@ static void send_json(JsonDocument& doc, int code = 200) {
 }
 
 static void handle_root() {
-  server.sendHeader("Content-Encoding", "gzip");
+  server.sendHeader("Content-Encoding", PAGE_HTML_ENC);
   server.sendHeader("Vary", "Accept-Encoding");
   server.send_P(200, "text/html", (PGM_P)PAGE_HTML_GZ, PAGE_HTML_GZ_LEN);
 }
@@ -53,6 +54,11 @@ static void handle_status() {
   d["ip"] = g_ap_mode ? WiFi.softAPIP().toString() : WiFi.localIP().toString();
   d["rssi"] = g_ap_mode ? 0 : WiFi.RSSI();
   d["heap"] = ESP.getFreeHeap();
+  uint32_t fw_size = ESP.getSketchSize();
+  uint32_t free_sketch = ESP.getFreeSketchSpace();
+  uint32_t fw_max = free_sketch > 0x1000 ? ((free_sketch - 0x1000) & 0xFFFFF000u) : 0;
+  d["fw_size"] = fw_size;
+  d["fw_max"] = fw_max;
   d["city"] = g_cfg.city;
   d["lat"] = g_cfg.lat;
   d["lon"] = g_cfg.lon;
@@ -461,6 +467,7 @@ void web_begin() {
   server.on("/api/search", HTTP_GET, handle_search);
   server.on("/api/reboot", HTTP_POST, handle_reboot);
   server.on("/api/apmode", HTTP_POST, handle_apmode);
+  files_register(server);
   server.on("/update", HTTP_POST, handle_update_done, handle_update_upload);
   server.onNotFound(handle_not_found);
   server.begin();
@@ -473,6 +480,10 @@ void web_begin() {
 }
 
 void web_loop() {
+  static bool in_loop = false;
+  if (in_loop) return;
+  in_loop = true;
   if (g_web_started) server.handleClient();
   if (g_dns_started) dns_server.processNextRequest();
+  in_loop = false;
 }

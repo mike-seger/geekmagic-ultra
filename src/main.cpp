@@ -25,7 +25,8 @@ static bool g_wifi_started = false;
 static bool g_sta_ok = false;
 static uint32_t g_wifi_connect_start = 0;
 static uint32_t g_last_wifi_retry = 0;
-static uint32_t g_last_weather_try = 0;
+static uint32_t g_weather_next_try = 0;
+static uint32_t g_weather_retry_ms = 15000;
 static uint32_t g_last_weather_ok = 0;
 static uint32_t g_boot_ms = 0;
 static bool g_boot_counter_cleared = false;
@@ -74,9 +75,14 @@ static void start_sta() {
   ui_show_message("Connecting Wi-Fi...", g_cfg.ssid);
 }
 
-static void try_fetch_weather() {
-  g_last_weather_try = millis();
+static uint32_t next_weather_retry() {
+  if (g_weather_retry_ms < 300000) g_weather_retry_ms *= 2;
+  if (g_weather_retry_ms > 300000) g_weather_retry_ms = 300000;
+  g_weather_next_try = millis() + g_weather_retry_ms;
+  return g_weather_retry_ms;
+}
 
+static bool try_fetch_weather() {
   if (!g_cfg.has_location) {
     if (g_cfg.city_query[0]) {
       ui_show_message("Looking up city...", g_cfg.city_query);
@@ -97,12 +103,15 @@ static void try_fetch_weather() {
         snprintf(url, sizeof(url), "http://%s/", WiFi.localIP().toString().c_str());
         ui_show_message("No city configured", url, "Open the web page");
       }
-      return;
+      next_weather_retry();
+      return false;
     }
   }
 
   if (weather_fetch(g_cfg.lat, g_cfg.lon)) {
     g_last_weather_ok = millis();
+    g_weather_retry_ms = 15000;
+    g_weather_next_try = millis() + 15000;
     if (g_cfg.tz_mode == 0) g_tz_offset_sec = g_weather.tz_offset_sec;
 
     // If NTP is blocked, use the weather server's HTTP Date header (exact UTC).
@@ -119,9 +128,11 @@ static void try_fetch_weather() {
     Serial.printf("Weather ok: icon=%u now=%dC d1=%dC d2=%dC d3=%dC\n", g_weather.cur_icon,
                   g_weather.cur_temp, g_weather.days[1].tmax, g_weather.days[2].tmax,
                   g_weather.days[3].tmax);
-  } else {
-    Serial.println("Weather fetch failed");
+    return true;
   }
+  Serial.println("Weather fetch failed");
+  next_weather_retry();
+  return false;
 }
 
 static void update_ui() {
@@ -263,7 +274,10 @@ void loop() {
         MDNS.addService("http", "tcp", 80);
         configTime(0, 0, "pool.ntp.org", "time.google.com", "time.cloudflare.com");
         web_begin();
-        g_last_weather_try = millis() - 20000;  // fetch immediately
+        // Let the configuration page/APIs come up before the first weather
+        // request; upstream outages must not delay web access.
+        g_weather_retry_ms = 15000;
+        g_weather_next_try = millis() + 2000;
         ui_show_message("Connected", WiFi.localIP().toString().c_str(), "Loading weather...");
         g_hold_ui_until = millis() + 5000;
       } else if (millis() - g_wifi_connect_start > 25000) {
@@ -287,8 +301,9 @@ void loop() {
       g_weather_dirty = false;
       try_fetch_weather();
     } else if (!g_weather.valid) {
-      if (millis() - g_last_weather_try > 15000) try_fetch_weather();
-    } else if (millis() - g_last_weather_ok > interval) {
+      if ((int32_t)(millis() - g_weather_next_try) >= 0) try_fetch_weather();
+    } else if (millis() - g_last_weather_ok > interval &&
+               (int32_t)(millis() - g_weather_next_try) >= 0) {
       try_fetch_weather();
     }
   }

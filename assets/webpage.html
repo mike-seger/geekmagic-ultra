@@ -45,6 +45,15 @@ input[type=color]::-moz-color-swatch{border:0;border-radius:3px}
 .styletable input[type=number]{width:56px}
 .styletable select{max-width:96px}
 .styletable input[type=color]{width:28px;height:24px}
+.styletable button{padding:3px 6px;font-size:11px;margin:0 3px 0 0}
+.styletable a{color:#4fc3f7;text-decoration:none;font-weight:600}
+.styletable a:hover{text-decoration:underline}
+.filein{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.pickbtn{display:inline-block;background:#38424e;color:#e8eef5;border-radius:4px;padding:6px 11px;font-size:13px;font-weight:600;cursor:pointer;margin:3px 4px 3px 0;vertical-align:middle}
+.pickbtn:hover{background:#46525f}
+.fname{display:inline-block;font-size:12px;color:#93a2b3;vertical-align:middle;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.viewbox{margin:8px 0;padding:8px;border:1px solid #2a323c;border-radius:8px;background:#141a20}
+.viewer{background:#0b0e12;border:1px solid #38424e;border-radius:6px;padding:8px;max-height:320px;overflow:auto;font-size:12px;line-height:1.45;white-space:pre-wrap;word-break:break-word;color:#d7dee6;margin:6px 0 0}
 </style></head><body>
 <h1>SmallTV Ultra &middot; Alternative firmware</h1>
 <div id="banner" class="banner"></div>
@@ -55,6 +64,7 @@ input[type=color]::-moz-color-swatch{border:0;border-radius:3px}
 <button class="tabbtn" data-tab="weather" onclick="showTab('weather')">Weather</button>
 <button class="tabbtn" data-tab="time" onclick="showTab('time')">Time</button>
 <button class="tabbtn" data-tab="style" onclick="showTab('style')">Style</button>
+<button class="tabbtn" data-tab="files" onclick="showTab('files')">Files</button>
 <button class="tabbtn" data-tab="firmware" onclick="showTab('firmware')">Firmware</button>
 </nav>
 
@@ -98,15 +108,38 @@ Refresh <input id="refresh" type="number" min="5" max="240"> min</div>
 <div class="row"><button onclick="saveStyle()">Apply Style</button>
 <button class="alt" onclick="resetStyle()">Reset defaults</button>
 <button class="alt" onclick="downloadStyle()">Download Style JSON</button></div>
-<div class="row"><input id="st_file" type="file" accept=".json,application/json">
+<div class="row"><input id="st_file" class="filein" type="file" accept=".json,application/json" onchange="showPicked(this)">
+<label for="st_file" class="pickbtn">Choose file</label><span id="st_fileName" class="fname">No file chosen</span>
 <button class="alt" onclick="uploadStyle()">Upload Style JSON</button></div>
 <div class="note">Themes are baked in and selected by file basename. Fonts include the stock LittleFS VLW files plus embedded Automate/Automata/Digital7Mono. Weight is normal or synthetic bold; sizes are cap heights in pixels. The date/weekday line auto-scales to fill the width while keeping their configured size ratio; weekday size also controls the forecast day labels.</div>
 </section>
 </div>
 
+<div id="tab-files" class="tabpanel">
+<section><h2>LittleFS files</h2>
+<div id="fsInfo" class="note">Loading&hellip;</div>
+<div id="fsCrumbs" class="row"></div>
+<div class="row"><button onclick="fsLoad(fsPath)">Refresh</button>
+<button id="fsMk" class="alt" onclick="fsMkdir()">New folder</button>
+<button class="alt" onclick="location.href='/api/files/archive'">Download FS archive</button>
+<input id="fsUp" class="filein" type="file" multiple onchange="showPicked(this)">
+<label for="fsUp" class="pickbtn">Choose files</label><span id="fsUpName" class="fname">No files selected</span>
+<button id="fsUpBtn" class="alt" onclick="fsUpload()">Upload</button></div>
+<div class="row"><input id="fsRestore" class="filein" type="file" accept=".tar,.tgz,.tar.gz,application/x-tar,application/gzip,application/x-gzip" onchange="showPicked(this)">
+<label for="fsRestore" class="pickbtn">Choose archive</label><span id="fsRestoreName" class="fname">No archive selected</span>
+<button class="alt" onclick="fsRestoreArchive()">Replace entire FS</button></div>
+<div id="fsList" class="tablewrap"></div>
+<div id="fsView" class="viewbox" hidden><div class="row"><b id="fsViewName"></b> <button class="alt" onclick="fsCloseView()">Close</button></div><pre id="fsViewText" class="viewer"></pre></div>
+<div id="fsMsg" class="note"></div>
+<div class="note">Download, upload, rename/move, and delete files and folders. Selecting a <b>.tar</b> file in Upload extracts it into the current folder (protected files are skipped); folder Download creates a <code>&lt;folder&gt;.tar</code>. <b>Replace entire FS</b> replaces all LittleFS contents with an uploaded <code>.tar</code>/<code>.tgz</code> archive (the browser decompresses .tgz before upload; the device streams and validates the tar). Files marked &#128274; are protected runtime/settings/font/stock UI files and cannot be overwritten, moved, or deleted; protected folders cannot be modified.</div>
+</section>
+</div>
+
 <div id="tab-firmware" class="tabpanel">
 <section><h2>Firmware update</h2>
-<div class="row"><input id="fw" type="file" accept=".bin"></div>
+<div id="fwSize" class="note">Firmware size: loading&hellip;</div>
+<div class="row"><input id="fw" class="filein" type="file" accept=".bin" onchange="showPicked(this)">
+<label for="fw" class="pickbtn">Choose file</label><span id="fwName" class="fname">No file chosen</span></div>
 <div class="row"><button onclick="upload()">Upload firmware</button></div>
 <progress id="prg" max="100" value="0"></progress>
 <div id="msg"></div>
@@ -120,13 +153,182 @@ let st={};
 function showTab(name){
   document.querySelectorAll('.tabpanel').forEach(p=>p.classList.toggle('active', p.id==='tab-'+name));
   document.querySelectorAll('.tabbtn').forEach(b=>b.classList.toggle('active', b.dataset.tab===name));
+  if(name==='files' && !fsLoaded) fsLoad('/');
 }
 function hours(sel,v){ for(let h=0;h<24;h++){ let o=document.createElement('option'); o.value=h; o.textContent=String(h).padStart(2,'0')+':00'; sel.appendChild(o);} sel.value=v; }
 hours($('nstart'),22); hours($('nend'),7);
+let fsPath='/',fsEntries=[],fsLocked=false,fsLoaded=false;
+function esc(s){return String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');}
+function fmt(n){return n>=1048576?(n/1048576).toFixed(2)+' MiB':n>=1024?(n/1024).toFixed(1)+' KiB':n+' B';}
+function showPicked(inp){
+  const span=$(inp.id+'Name'); if(!span) return;
+  const fs=inp.files;
+  span.textContent=!fs||!fs.length?(inp.multiple?'No files selected':'No file chosen'):(fs.length===1?fs[0].name:fs.length+' files selected');
+}
+const FS_TEXT_RE=/\.(json|txt|log|ini|cfg|conf|csv|md|markdown|xml|ya?ml|html?|css|js)$/i;
+function fsIsText(n){return FS_TEXT_RE.test(n);}
+function fsJoin(d,n){return (d==='/'?'':d)+'/'+n;}
+async function fsLoad(p){
+  try{
+    const r=await fetch('/api/files?path='+encodeURIComponent(p));
+    const txt=await r.text();
+    if(!r.ok) throw new Error(txt||'Load failed');
+    const d=JSON.parse(txt);
+    fsPath=p; fsEntries=d.e||[]; fsLocked=!!d.l; fsLoaded=true;
+    $('fsInfo').innerHTML='Used <b>'+fmt(d.u)+'</b> of <b>'+fmt(d.t)+'</b> · Free <b>'+fmt(d.f)+'</b>';
+    let acc='',ch='<button class="alt" data-open="/">/</button>';
+    for(const part of fsPath.split('/').filter(Boolean)){
+      acc+='/'+part;
+      ch+=' <button class="alt" data-open="'+esc(acc)+'">'+esc(part)+'</button>';
+    }
+    $('fsCrumbs').innerHTML='<b>Path:</b> '+ch;
+    let rows='';
+    if(fsPath!=='/'){ const up=fsPath.replace(/\/[^/]+$/,'')||'/'; rows+='<tr><td><a href="#" data-open="'+esc(up)+'">..</a></td><td>—</td><td></td></tr>'; }
+    for(const e of fsEntries){
+      const fp=fsJoin(fsPath,e.n);
+      const nm=e.d?'<a href="#" data-open="'+esc(fp)+'">'+esc(e.n)+'/</a>':esc(e.n);
+      rows+='<tr><td>'+nm+(e.x?' &#128274;':'')+'</td><td>'+(e.d?'—':fmt(e.s))+'</td><td>'+
+        (!e.d&&fsIsText(e.n)?'<button class="alt" data-view="'+esc(fp)+'">View</button>':'')+
+        (e.d?'<button class="alt" data-arc="'+esc(fp)+'">Download</button>':'<button class="alt" data-dl="'+esc(fp)+'">Download</button>')+
+        (e.x?'':'<button class="alt" data-ren="'+esc(fp)+'">Rename</button><button class="alt" data-del="'+esc(fp)+'">'+(e.d?'Delete folder':'Delete')+'</button>')+
+        '</td></tr>';
+    }
+    $('fsList').innerHTML=rows?'<table class="styletable"><thead><tr><th>Name</th><th>Size</th><th>Actions</th></tr></thead><tbody>'+rows+'</tbody></table>':'<div class="note">Empty folder</div>';
+    $('fsUp').disabled=fsLocked; $('fsUpBtn').disabled=fsLocked; $('fsMk').disabled=fsLocked;
+  }catch(e){ $('fsMsg').textContent='Load failed: '+(e.message||e); }
+}
+async function fsView(p){
+  $('fsView').hidden=false;
+  $('fsViewName').textContent=p;
+  $('fsViewText').textContent='Loading…';
+  try{
+    const r=await fetch('/api/file/view?path='+encodeURIComponent(p));
+    const t=await r.text();
+    if(!r.ok) throw new Error(t||'Load failed');
+    let out=t;
+    if(/\.json$/i.test(p)){
+      try{ out=JSON.stringify(JSON.parse(t),null,2); }catch(e){}
+    }
+    $('fsViewText').textContent=out;
+  }catch(e){ $('fsViewText').textContent='Load failed: '+(e.message||e); }
+}
+function fsCloseView(){ $('fsView').hidden=true; $('fsViewText').textContent=''; }
+async function fsPost(url,data){
+  try{
+    const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(data)});
+    const t=await r.text();
+    if(r.ok) await fsLoad(fsPath);
+    $('fsMsg').textContent=(r.ok?'':'Error: ')+t;
+  }catch(e){ $('fsMsg').textContent='Request failed: '+e.message; }
+}
+function fsMkdir(){ const p=prompt('New folder path:',fsJoin(fsPath,'NewFolder')); if(p) fsPost('/api/files',{op:'mkdir',path:p}); }
+function fsRename(p){ const to=prompt('Move/rename to:',p); if(to&&to!==p) fsPost('/api/files',{op:'rename',from:p,to}); }
+function fsDelete(p){ if(confirm('Delete '+p+'?')) fsPost('/api/files',{op:'delete',path:p}); }
+const FS_ASSETS=['alt_icons.bin','AutomateRegular.vlw','AutomateLight.vlw','AutomataRegular.vlw','AutomataLight.vlw','Digital7Mono.vlw'];
+function tarPath(name){
+  const p=String(name).replace(/\\/g,'/').replace(/^\.?\//,'');
+  const parts=p.split('/').filter(x=>x&&x!=='.');
+  if(!parts.length||parts.some(x=>x==='..')) return null;
+  return parts.join('/');
+}
+async function fsExtractTar(file){
+  if(!confirm('Extract '+file.name+' into '+fsPath+'?')) return 'cancelled';
+  const u=new Uint8Array(await file.arrayBuffer()), dec=new TextDecoder();
+  let off=0,files=0,dirs=0,skipped=0,errs=[];
+  while(off+512<=u.length){
+    let zero=true;
+    for(let i=0;i<512;i++){ if(u[off+i]){zero=false;break;} }
+    if(zero) break;
+    const s=(a,b)=>dec.decode(u.subarray(off+a,off+b)).replace(/\0.*$/,'');
+    let name=s(0,100); const pre=s(345,500); if(pre) name=pre+'/'+name;
+    const size=parseInt(s(124,136).trim(),8)||0;
+    const type=String.fromCharCode(u[off+156]||48);
+    const ds=off+512;
+    if(ds+size>u.length){ errs.push(name+': truncated'); break; }
+    const rel=tarPath(name);
+    if(rel){
+      const dst=fsJoin(fsPath,rel);
+      if(type==='5'){
+        const r=await fetch('/api/files',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({op:'mkdir',path:dst})});
+        if(r.ok) dirs++;
+      } else if(type==='0'||type==='\0'){
+        const fd=new FormData();
+        fd.append('f',new Blob([u.subarray(ds,ds+size)]),rel.split('/').pop());
+        const r=await fetch('/api/files/upload?path='+encodeURIComponent(dst)+'&install=1',{method:'POST',body:fd});
+        if(r.ok) files++;
+        else if(r.status===403) skipped++;
+        else errs.push(rel+': '+(await r.text()));
+      }
+    }
+    off=ds+(((size+511)>>9)<<9);
+  }
+  return 'Extracted '+files+' files'+(dirs?', '+dirs+' folders':'')+(skipped?', skipped '+skipped+' protected':'')+(errs.length?'; errors: '+errs.slice(0,3).join(', '):'');
+}
+async function fsRestoreArchive(){
+  const f=$('fsRestore').files[0]; if(!f){ $('fsMsg').textContent='Choose a .tar or .tgz archive first'; return; }
+  if(!confirm('Replace the ENTIRE LittleFS with '+f.name+'?\nAll current files and settings will be deleted.')) return;
+  let blob=f, name=f.name;
+  try{
+    if(/\.(tgz|tar\.gz)$/i.test(f.name)){
+      if(typeof DecompressionStream==='undefined') throw new Error('browser cannot decompress .tgz; extract to .tar first');
+      $('fsMsg').textContent='Decompressing '+f.name+'...';
+      blob=await new Response(f.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
+      name=f.name.replace(/\.(tgz|tar\.gz)$/i,'.tar');
+    }
+    $('fsMsg').textContent='Uploading and replacing LittleFS...';
+    const fd=new FormData(); fd.append('archive', blob, name);
+    const r=await fetch('/api/files/restore?confirm=replace',{method:'POST',body:fd});
+    const t=await r.text();
+    $('fsMsg').textContent=(r.ok?'':'Restore failed: ')+t;
+    await fsLoad('/');
+  }catch(e){ $('fsMsg').textContent='Restore failed: '+(e.message||e); }
+}
+async function fsUpload(){
+  const files=$('fsUp').files; if(!files.length){ $('fsMsg').textContent='Choose file(s) first'; return; }
+  let msg='';
+  for(const f of files){
+    if(f.name.toLowerCase().endsWith('.tar')){
+      msg+=f.name+': '+await fsExtractTar(f)+'\n';
+      continue;
+    }
+    const dst=fsJoin(fsPath,f.name);
+    const ex=fsEntries.find(e=>e.n===f.name);
+    let ow='';
+    if(ex){
+      if(ex.d){ msg+=f.name+': target is a folder\n'; continue; }
+      if(ex.x){
+        if(!FS_ASSETS.includes(f.name)){ msg+=f.name+': protected\n'; continue; }
+        if(!confirm('Update offload asset '+dst+'?')) continue;
+        ow='&install=1';
+      } else {
+        if(!confirm('Overwrite '+dst+'?')) continue;
+        ow='&overwrite=1';
+      }
+    }
+    const fd=new FormData(); fd.append('f',f,f.name);
+    const r=await fetch('/api/files/upload?path='+encodeURIComponent(dst)+ow,{method:'POST',body:fd});
+    msg+=f.name+': '+await r.text()+'\n';
+  }
+  $('fsUp').value=''; showPicked($('fsUp'));
+  await fsLoad(fsPath);
+  $('fsMsg').textContent=msg.trim()||'Done';
+}
+$('fsCrumbs').onclick=ev=>{ const t=ev.target.closest('[data-open]'); if(t){ ev.preventDefault(); fsLoad(t.dataset.open); } };
+$('fsList').onclick=ev=>{
+  const t=ev.target.closest('[data-open],[data-view],[data-dl],[data-arc],[data-ren],[data-del]'); if(!t) return;
+  ev.preventDefault();
+  if(t.dataset.open) fsLoad(t.dataset.open);
+  else if(t.dataset.view) fsView(t.dataset.view);
+  else if(t.dataset.dl) location.href='/api/file?path='+encodeURIComponent(t.dataset.dl);
+  else if(t.dataset.arc) location.href='/api/files/archive?path='+encodeURIComponent(t.dataset.arc);
+  else if(t.dataset.ren) fsRename(t.dataset.ren);
+  else if(t.dataset.del) fsDelete(t.dataset.del);
+};
 async function refresh(){
   try{
     const r=await fetch('/api/status'); st=await r.json();
     $('st').textContent=`IP ${st.ip} · RSSI ${st.rssi} dBm · heap ${st.heap} B · ${st.time} · v${st.ver}`;
+    if(st.fw_size!==undefined) $('fwSize').textContent=`Running image: ${fmt(st.fw_size)} (${st.fw_size.toLocaleString()} B) · Max next OTA image: ${fmt(st.fw_max)} (${st.fw_max.toLocaleString()} B)`;
     $('banner').style.display=st.ap?'block':'none';
     $('banner').textContent='Setup mode: join the Wi-Fi "'+st.ap_ssid+'" and open http://192.168.4.1/';
     $('city').textContent=st.city||'not set';
@@ -304,8 +506,8 @@ async function uploadStyle(){
     if(r.ok) await loadStyle();
   }catch(e){ $('st').textContent='Style upload failed'; }
 }
-const STYLE_FONTS=['DX60','DD120','Alibaba20','apps','AutomateRegular','AutomateLight','AutomataRegular','AutomataLight','Digital7Mono'];
-const STYLE_FONT_IDS=[0,4,5,6,7,8,9,10,11];
+const STYLE_FONTS=['Alibaba20','apps','AutomateRegular','AutomateLight','AutomataRegular','AutomataLight','Digital7Mono'];
+const STYLE_FONT_IDS=[5,6,7,8,9,10,11];
 refresh(); loadStyle(); setInterval(refresh, 15000);
 </script>
 </body></html>

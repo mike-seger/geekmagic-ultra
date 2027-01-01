@@ -17,14 +17,14 @@ static const uint8_t MIN_FC_ICON = 24, MAX_FC_ICON = 72;
 static const uint8_t MAX_BOTTOM_MARGIN = 20;
 
 static const ElementStyle DEFAULTS[EL_COUNT] = {
-    {STOCK_DX60, 58, 0, 0xFFFF},      // clock (hour)
-    {STOCK_DX60, 24, 0, 0x8EDF},      // seconds
-    {STOCK_DX60, 15, 0, 0x3FED},      // date numbers
+    {STOCK_ALIBABA20, 58, 0, 0xFFFF}, // clock (hour)
+    {STOCK_ALIBABA20, 24, 0, 0x8EDF}, // seconds
+    {STOCK_ALIBABA20, 15, 0, 0x3FED}, // date numbers
     {STOCK_APPS, 15, 0, 0x3FED},      // date-line weekday
     {STOCK_APPS, 15, 0, 0x3FED},      // forecast weekday / day names
-    {STOCK_DX60, 13, 0, 0xF527},      // high temperature
-    {STOCK_DX60, 13, 0, 0x8EDF},      // low temperature
-    {STOCK_DX60, 13, 0, 0xFFFF},      // current temperature
+    {STOCK_ALIBABA20, 13, 0, 0xF527}, // high temperature
+    {STOCK_ALIBABA20, 13, 0, 0x8EDF}, // low temperature
+    {STOCK_ALIBABA20, 13, 0, 0xFFFF}, // current temperature
 };
 
 static void load_el(JsonVariantConst v, ElementStyle& e) {
@@ -118,7 +118,7 @@ void style_get_defaults(AltStyle& out) {
 void style_validate() {
   for (uint8_t i = 0; i < EL_COUNT; i++) {
     ElementStyle& e = g_style.el[i];
-    if (!vlw_font_valid(e.font)) e.font = STOCK_DX60;
+    if (!vlw_font_valid(e.font)) e.font = STOCK_ALIBABA20;
     if (e.size < MIN_SIZE[i]) e.size = MIN_SIZE[i];
     if (e.size > MAX_SIZE[i]) e.size = MAX_SIZE[i];
     e.weight = e.weight ? 1 : 0;

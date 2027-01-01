@@ -16,14 +16,14 @@ Compared with the reference mock-up this build:
   steady at the bottom-left, shows the current temperature at the top-right with the
   same 4 px padding, and centers the current condition icon in the remaining space;
 - uses the **GeekMagic weather icons** (`n01d…n50d`, transparent 128×128 PNG sources in
-  `assets/stock/icons/`, antialiased alpha + RGB565 run-length encoded into flash), not
-  replacement clip art.
+  `assets/stock/icons/`, antialiased alpha + RGB565 run-length encoded into the LittleFS
+  `/icons/alt_icons.bin` asset file), not replacement clip art.
   V9.0.55 ships a single day-icon set (no night variants); the firmware uses it, as does
   stock;
 - has no outer border/perimeter; only single 1px internal grid lines separate the clock
   and the four cells below;
 - shows each forecast's **low** temperature (blue) with the **high above it** (orange);
-- digits use the stock current-temperature font (DX60) with normalised digit heights/baselines;
+- digits use the configured style font with normalised digit heights/baselines;
   positive temperatures have no `+`; styles are configurable at runtime (see below);
 - date format is `DDD YYYY-MM-DD`; the weekday+date line auto-fits the full width, keeping
   the configured Date / Date Weekday font and size ratio;
@@ -37,7 +37,7 @@ Geometry (240×240):
 | Outer border | none (no rounded perimeter); internal grid lines are full-width/full-height |
 | Top / forecast divider | 1px horizontal line below the clock, dynamically at `y = time_y + clock_size + 7` where `time_y = 8 + date_line_height + 7` (with parity adjustment to keep both forecast rows equal); the baked style fits the date line to 20 px and uses a 52 px clock, giving `time_y=35` and divider `y=94` |
 | Date row (`DDD YYYY-MM-DD`) | `(8, 8)`, auto-scaled to fill the horizontal advance width (`x=8..232`) and centered within it using the configured Date / Date Weekday styles (independent font, size, weight and colour) and size ratio; with Digital7Mono, `MM-DD` after the first `-` is shifted left by 70% of a digit advance (clamped to avoid touching the dash); if its height changes at midnight the full layout redraws |
-| Time (`HH:MM`, seconds) | `(8, time_y)`, stock configured clock font filling the full width up to `x=232` (baked style: 52 px DD120; white hour, green colon+minutes, magenta seconds); seconds bottom-aligned with the clock digits |
+| Time (`HH:MM`, seconds) | `(8, time_y)`, configured clock font filling the full width up to `x=232` (baked digital style: 54 px Digital7Mono; coloured hour, colon+minutes, seconds); seconds bottom-aligned with the clock digits |
 | Bottom margin | configurable in Style (`bottom_margin`, default `2` px, range `0–20`); the grid ends above it at `y = 239 − margin` (default `y=237`) |
 | Forecast grid | below the divider to the grid bottom; 1px dividers at `x=120` and the midpoint of the grid area, adjusted so both rows have equal height (71 px each at the baked default style) |
 | NOW cell (top-left) | label `NOW`, current weather icon (baked default 48 px, `cur_icon`) centered in the largest free rectangle (right of the left text column and below the current temperature), today high/low steady bottom-left, current temperature top-right with 4 px padding |
@@ -59,11 +59,14 @@ The build keeps the flash layout identical to the factory firmware so the stock 
 
 - Compact weather clock UI as shown above; flicker-free partial redraws update only the
   changed time/date/NOW-temp glyph cells (seconds every second).
-- Boot messages use the embedded boot/status font (printable ASCII, no dropped
-  lowercase letters) and the connected IP screen stays visible for 5 seconds.
+- Boot messages use the stock LittleFS `Alibaba20.vlw` font and the connected IP screen
+  stays visible for 5 seconds.
 - Weather from [Open-Meteo](https://open-meteo.com/) over plain HTTP (no API key):
   current condition + icon, plus today's high/low (shown as NOW) and the next three
-  daily high/low forecasts.
+  daily high/low forecasts. The web configuration server starts before the first weather
+  request, weather retries back off exponentially after failures, and upstream HTTP waits
+  opportunistically service web requests (with a short DNS/TCP timeout) so an upstream
+  outage does not block the configuration pages/APIs.
 - Time from NTP (`pool.ntp.org`, `time.google.com`, `time.cloudflare.com`); if NTP is
   blocked, the clock falls back to the weather server's HTTP `Date` header.
 - Reads the existing stock configuration on first boot: `config.json` (Wi-Fi),
@@ -71,7 +74,7 @@ The build keeps the flash layout identical to the factory firmware so the stock 
   (°C/°F), `brt.json` (brightness), `timebrt.json` (night dimming), `w_i.json` (weather
   interval). Its own overrides are saved to `/alt.json`.
 - Web configuration page (dark theme, mobile friendly, tabbed **Network / Weather /
-  Time / Style / Firmware**):
+  Time / Style / Files / Firmware**):
   - Network: Wi-Fi SSID scan + password, save & restart, AP setup mode;
   - Weather: city search (Open-Meteo geocoding), direct lat/lon entry, °C/°F, refresh interval;
   - Time: brightness slider, night dimming window, manual UTC offset option;
@@ -80,21 +83,51 @@ The build keeps the flash layout identical to the factory firmware so the stock 
     current/forecast icon sizes, bottom margin (default 2 px), grid line colour and
     background. Date and Date Weekday sizes set the ratio of the auto-fitted date line;
     Weekday sizes the forecast/NOW cell labels;
-  - Firmware: OTA upload, reboot.
-- Runtime style rendering: the stock LittleFS `.vlw` fonts (`DX60`, `DD120`, `Alibaba20`,
-  `apps`) are read on demand (glyph metrics + bitmap scaling in RAM, no full font loaded),
-  so switching families/sizes costs no extra app flash and keeps the image below the
-  stock OTA limit. Five additional fonts, `AutomateRegular`, `AutomateLight`,
-  `AutomataRegular`, `AutomataLight` and `Digital7Mono`, are converted from the WOFF2/OTF
-  and TTF sources in `assets/stock/fonts/` at build time and embedded in app flash as
-  LZSS-compressed 4-bit-alpha glyphs (~26 KB total), so they need no LittleFS files. The
-  Automata trial subset lacks `:`, `-` and `°`; a two-round-dot `:` is generated at build
-  time, while `-` and `°` fall back to `Alibaba20`. Digital7Mono lacks `°`, so it also
-  falls back to `Alibaba20` for that glyph. Current temp uses
-  the same style attributes as the other temp entries;
-  current/forecast icon sizes are separate fields. Boot/status messages use the embedded
-  boot font (printable ASCII) directly. Missing glyphs fall back to `Alibaba20`; bold is
-  synthetic (1 px offset). Style is persisted to `/style.json`.
+  - Files: browse the LittleFS, show per-file sizes and total used/free space, view text
+    files inline (JSON is pretty-printed; other text extensions shown raw via
+    `GET /api/file/view?path=...`), download files, upload files (with overwrite
+    confirmation), upload a `.tar` archive to extract
+    its files/folders into the current folder (protected targets are skipped), create
+    folders, rename/move entries, delete files/folders (recursively), download a folder
+    as `<folder>.tar` (`GET /api/files/archive?path=/folder`), download the whole
+    filesystem as a streaming `littlefs.tar` archive (`GET /api/files/archive`, also a
+    toolbar button), and **Replace entire FS** from an uploaded `.tar` or `.tgz`/`.tar.gz`
+    archive (`POST /api/files/restore?confirm=replace`). The restore endpoint streams and
+    validates a standard tar archive directly into LittleFS (clearing the filesystem on
+    the first valid entry), so no full-archive RAM buffer is needed. `.tgz`/`.tar.gz` is
+    decompressed in the browser before upload because a 32 KB gzip window does not fit in
+    ESP8266 heap; the bootloader (eboot) and app are never touched. After a successful
+    restore `config.json`/`alt.json`/`style.json` are reloaded; reboot to apply restored
+    Wi-Fi settings. A failed/aborted restore may leave a partial filesystem, so keep a
+    downloaded FS archive before replacing.
+    Runtime/settings/font files are protected from overwrite, move and delete:
+    `alt.json`, `alt_boot`, `city.json`, `config.json`, `lon.json`, `style.json`,
+    optional stock config files (`unit.json`, `brt.json`, `timebrt.json`, `w_i.json`),
+    the active stock fonts (`Alibaba20.vlw`, `apps.vlw`), and
+    everything under `/fonts` and `/icons`; attempting to modify them returns HTTP 403.
+    Unused stock web/album/media assets remain manageable so they can be deleted. Missing protected files (such as the
+    offload fonts/icons on a fresh install) can be uploaded once; existing offload asset
+    files can be updated with confirmation, while stock critical files stay locked.
+    API: `GET /api/files?path=/`, `GET /api/file?path=...`,
+    `GET /api/files/archive`, `POST /api/files/upload?path=...`,
+    `POST /api/files/restore?confirm=replace`, and `POST /api/files` with
+    `op=mkdir|rename|delete`;
+  - Firmware: OTA upload with current image size and maximum next OTA image size shown
+    (from `/api/status` `fw_size`/`fw_max`, computed from `ESP.getSketchSize()` and the
+    free 1 MB app area), reboot. File inputs use custom-styled Choose-file pickers.
+- Runtime style rendering: all UI fonts are read from the LittleFS `.vlw` files on
+  demand (glyph metrics + bitmap scaling in RAM, no full font loaded). Besides the stock
+  `Alibaba20` and `apps` fonts, five offloaded fonts —
+  `AutomateRegular`, `AutomateLight`, `AutomataRegular`, `AutomataLight` and
+  `Digital7Mono` — are generated as standard `.vlw` files from the WOFF2/OTF/TTF sources
+  in `assets/stock/fonts/` and live in the LittleFS `/fonts/` directory; the firmware no
+  longer embeds them. The Automata trial subset lacks `:`, `-` and `°`; a two-round-dot `:` is generated
+  at build time, while `-` and `°` fall back to `Alibaba20`. Digital7Mono lacks `°`, so it
+  also falls back to `Alibaba20`. If a font file is missing, UI text falls back to
+  `Alibaba20.vlw`; missing weather icons simply draw nothing until
+  `/icons/alt_icons.bin` is installed. Current temp uses the same style attributes as the other temp entries;
+  current/forecast icon sizes are separate fields. Missing glyphs fall back to
+  `Alibaba20`; bold is synthetic (1 px offset). Style is persisted to `/style.json`.
 - Baked-in themes: style JSON files live in [`assets/themes/`](assets/themes). The
   PlatformIO pre-build script [`scripts/embed_style.py`](scripts/embed_style.py) compiles
   every `*.json` into `src/assets/themes.h`; the firmware defaults to the first theme
@@ -106,9 +139,9 @@ The build keeps the flash layout identical to the factory firmware so the stock 
   clear the selected theme name. Use **Style → Reset defaults** (or
   `GET /api/style/defaults`) to reload the default theme values without reflashing. The
   JSON schema matches `/api/style`: `f` font id
-  (`0 = DX60`, `4 = DD120`, `5 = Alibaba20`, `6 = apps`, `7 = AutomateRegular`,
-  `8 = AutomateLight`, `9 = AutomataRegular`, `10 = AutomataLight`,
-  `11 = Digital7Mono`; legacy AF IDs are remapped to `DX60` on load), `s` cap height px,
+  (`5 = Alibaba20`, `6 = apps`, `7 = AutomateRegular`, `8 = AutomateLight`,
+  `9 = AutomataRegular`, `10 = AutomataLight`, `11 = Digital7Mono`; unsupported
+  legacy IDs are remapped to `Alibaba20` on load), `s` cap height px,
   `w` weight (`0`/`1`), `c` RGB565 colour; `accent`,
   `border`, `bg` are RGB565; `cur_icon`/`fc_icon` are icon sizes in px. Do not upload a
   LittleFS image to install it — that would overwrite the stock fonts/config; the JSON is
@@ -131,12 +164,12 @@ The build keeps the flash layout identical to the factory firmware so the stock 
 - Forecast icons are alpha-blended and bilinearly scaled/centered at runtime. Partial
   redraws overwrite each glyph's
   full advance cell (background + text atomically) instead of clearing whole bands first,
-  and only erase stale regions outside the new text (including variable-advance digits
-  such as DD120's narrow `1`), so seconds, minute and date changes update without
+  and only erase stale regions outside the new text (including narrow variable-advance
+  digits), so seconds, minute and date changes update without
   flashing and without stale digit fragments.
 - HTML/JS simulator in `simulator/`: a standalone 240×240 canvas simulation of the
-  device UX using the same stock VLW fonts and embedded Automate/Automata/Digital7Mono
-  fonts, RLE icons, layout and style schema. It runs
+  device UX using the same VLW fonts (bundled for the simulator), RLE icons, layout and
+  style schema. It runs
   the live clock, Open-Meteo or sample weather, brightness/night dimming, Network/Weather/
   Time/Style/Firmware tabs, simulated AP/STA/OTA/recovery flows, baked theme selection by
   basename, and live per-element style editing. The Style tab can copy/download/load
@@ -148,6 +181,8 @@ The build keeps the flash layout identical to the factory firmware so the stock 
 
 Requirements: PlatformIO Core (already installed here in `~/.platformio`) with the
 `espressif8266` platform, plus Python 3 + Pillow only if you want to regenerate assets.
+The `brotli` CLI is used when available to compress the embedded web page (falls back to
+gzip otherwise).
 
 ```sh
 cd firmwares/geekmagic/ultra
@@ -158,36 +193,58 @@ cd firmwares/geekmagic/ultra
 Manual build: `~/.platformio/penv/bin/pio run` (output
 `.pio/build/smalltv-ultra/firmware.bin`).
 
-Each build embeds a local-time version `YYYY-MM-DD HH:MM`; the image filename uses that timestamp with `:` replaced by `_`. The combined image is ~508 KB (519 760 bytes); the flash split is the stock 4 MB / 3 MB LittleFS layout
+Each build embeds a local-time version `YYYY-MM-DD HH:MM`; the image filename uses that timestamp with `:` replaced by `_`. With icons and the custom fonts offloaded to LittleFS the combined image is ~446 KB (~456 KB), leaving ample OTA headroom; the flash split is the stock 4 MB / 3 MB LittleFS layout
 (`eagle.flash.4m3m.ld`), and the eboot bootloader is byte-identical to the stock one.
+
+Generate the offloaded LittleFS asset files with:
+
+```sh
+python3 scripts/gen_offload_assets.py
+# -> dist/offload/icons/alt_icons.bin + dist/offload/fonts/*.vlw
+```
+
+`./upload.sh <device-ip>` performs the complete install: it flashes the newest
+`dist/smalltv-ultra-alt-*.bin`, waits for the reboot, regenerates `dist/offload/` when
+Pillow is available, uploads the icons to `/icons/` and the custom VLW fonts to `/fonts/`,
+verifies their sizes, and removes legacy copies from the root. You can still install
+them manually from the **Files** tab. Missing protected asset files are accepted; once
+installed they are protected like the stock `.vlw` files (updates prompt for
+confirmation). Stock `.vlw` fonts remain in the root for stock-firmware compatibility,
+though the firmware will prefer `/fonts/<name>.vlw` if present. Until assets are uploaded
+the display uses the stock fallback font and skips icons, but the web page and Files tab
+stay usable.
+
+`./upload.sh <device-ip> --assets-only` re-uploads just the assets (regenerating them
+unless `--no-regen` is passed); `--no-assets` flashes firmware only; an explicit
+firmware path argument still performs a firmware-only upload (for example a stock
+restore `.bin`).
 
 ### Assets
 
-`assets/stock/` contains the transparent 128×128 weather icons (`n01d…n50d.png`),
-the stock UI font used only at build time to bake the embedded boot/status font subset,
-the Automate WOFF2 sources (`AutomateRegularW00.woff2`, `AutomateLightW00.woff2`), the
-Automata OTF trial sources (`AutomataTRIALCopyrightEnricoSogari-*.otf`) and the
-Digital-7 Mono TTF (`digital-7 (mono).ttf`).
-Runtime UI text uses the device LittleFS `.vlw` fonts `DX60`, `DD120`, `Alibaba20` and
-`apps`, plus the embedded Automate/Automata/Digital7Mono fonts; the simulator bundles the
-same fonts.
-`scripts/gen_assets.py` produces:
+`assets/stock/` contains the transparent 128×128 weather icons (`n01d…n50d.png`), the
+Automate WOFF2 sources (`AutomateRegularW00.woff2`, `AutomateLightW00.woff2`), the
+Automata OTF trial sources (`AutomataTRIALCopyrightEnricoSogari-*.otf`) and the Digital-7
+Mono TTF (`digital-7 (mono).ttf`).
+Runtime UI text uses the device LittleFS `.vlw` fonts `Alibaba20` and `apps` plus the
+five offloaded custom `.vlw` fonts; the simulator bundles the same fonts.
+`scripts/gen_offload_assets.py` produces the uploadable `dist/offload/` tree:
 
-- `src/assets/icons.h` — RGB565 + 4-bit alpha run-length encoded icons (24-bit runs:
-  count/alpha/RGB565; 9 icons at 64×64, composited and bilinearly scaled at runtime for
-  current and forecast);
-- `src/assets/fonts.h` — embedded boot/status font subset (printable ASCII; runtime
-  digits/letters are rendered from the stock LittleFS `.vlw` files through `src/vlw.cpp`);
-- `src/assets/embedded_fonts.h` — LZSS-compressed 4-bit-alpha glyph data for the five
-  Automate/Automata/Digital7Mono fonts (rasterized at 43 px digit height; digits, `:`,
-  `-`, `°`, weekday/NOW letters). The Automate `:` glyph's horizontal padding is cropped
-  by `AUTOMATE_COLON_PAD_CROP` (0.5) in `scripts/gen_assets.py` without scaling the dots.
+- `icons/alt_icons.bin` — magic `AIC1` header + 9 × (offset, length, w, h) entries +
+  RGB565 + 4-bit alpha run-length icon data (24-bit runs: count/alpha/RGB565; 9 icons at
+  64×64, composited and bilinearly scaled at runtime for current and forecast);
+- `fonts/AutomateRegular.vlw`, `fonts/AutomateLight.vlw`,
+  `fonts/AutomataRegular.vlw`, `fonts/AutomataLight.vlw`, `fonts/Digital7Mono.vlw` —
+  standard VLW v11 fonts rasterized at 43 px digit height with digits, `:`, `-`, `°`,
+  weekday/NOW letters. The Automate `:` glyph's horizontal padding is cropped by
+  `AUTOMATE_COLON_PAD_CROP` (0.5) in `scripts/gen_assets.py` without scaling the dots.
   Automata lacks `:`, `-` and `°`; its `:` is generated as two circular dots, with its
   advance cropped by `AUTOMATA_COLON_WIDTH_CROP` (0.4), while `-` and `°` still fall back
   to `Alibaba20` on device/simulator. Digital7Mono lacks `°`, which also falls back, and
   its colon advance is scaled to `colon_width_scale` (0.3).
 
-Re-run with `python3 scripts/gen_assets.py` (needs Pillow; WOFF2 decoding falls back to
+`scripts/gen_assets.py` still produces `src/assets/icons.h` for the simulator/offload
+generator. Re-run `python3 scripts/gen_assets.py` and
+`python3 scripts/gen_offload_assets.py` (needs Pillow; WOFF2 decoding falls back to
 `woff2_decompress` if Pillow's FreeType lacks Brotli) after changing sizes or sources.
 
 ## Flash it
@@ -202,8 +259,11 @@ Re-run with `python3 scripts/gen_assets.py` (needs Pillow; WOFF2 decoding falls 
    ```sh
    ./upload.sh <device-ip-or-host>
 
-   `upload.sh` automatically uses the newest image in `dist/`; you can also pass an
-   explicit path as the second argument.
+   `upload.sh` uses the newest image in `dist/`, flashes it, waits for the reboot,
+   then uploads and verifies the LittleFS offload assets. Pass `--no-assets` to flash
+   firmware only, `--assets-only` to update assets without flashing, or an explicit
+   firmware path as the second argument for a firmware-only upload (such as a stock
+   restore `.bin`).
    ```
 
    This works against both the stock firmware and this firmware (an optional
@@ -216,7 +276,7 @@ Re-run with `python3 scripts/gen_assets.py` (needs Pillow; WOFF2 decoding falls 
    The stock `Updater` stages the image after the current sketch and eboot copies it to
    `0x0` on reset. The available staging space is `1 MB − current sketch size`; for
    Ultra-V9.0.50 that is 544 768 bytes and for Ultra-V9.0.55 532 480 bytes; this image
-   is 519 760 bytes. If your stock version refuses it with `Not Enough Space`, use the
+   is ~456 KB. If your stock version refuses it with `Not Enough Space`, use the
    bridge path below.
 3. **Bridge path (alternative, tested by the community):** upload the frozen jailbreak
    bridge from [u1pns/smalltv-ultra](https://github.com/u1pns/smalltv-ultra)
@@ -245,6 +305,12 @@ On the device IP, `http://smalltv-ultra-alt.local/` (mDNS), or `http://192.168.4
 | `GET /api/scan` | Wi-Fi scan results |
 | `GET /api/search?q=…` | city search (Open-Meteo geocoding) |
 | `POST /update` | OTA upload (multipart, any file field, e.g. `firmware=@…`) |
+| `GET /api/files?path=/`, `GET /api/file?path=…` | list/download LittleFS files |
+| `GET /api/file/view?path=…` | stream a file inline as `text/plain` (used by the View action) |
+| `GET /api/files/archive[?path=/folder]` | stream full FS or folder `.tar` |
+| `POST /api/files/upload?path=…` | upload one file (multipart) |
+| `POST /api/files/restore?confirm=replace` | replace entire LittleFS from a streamed tar (multipart; UI decompresses `.tgz` first) |
+| `POST /api/files` | `op=mkdir|rename|delete` |
 | `POST /api/reboot`, `POST /api/apmode` | reboot / boot into AP setup |
 
 There is no login (the stock Ultra also has none); do not expose the device to the
@@ -253,10 +319,12 @@ internet. The AP is open and only meant for setup.
 ## Firmware updates after flashing
 
 Open the web page and upload a new combined `.bin` in *Firmware update*, or run
-`./upload.sh <device-ip-or-host>` (pass a path as a second argument to upload a
-specific image, e.g. a stock restore `.bin`). The
+`./upload.sh <device-ip-or-host>` to flash the newest image and reinstall/update the
+LittleFS offload assets (pass `--no-assets` for firmware only, or a specific image path
+for a stock restore `.bin`). The
 stager lives in the free part of the 1 MB app area; the maximum next image is printed by
-`scripts/build.sh` (currently 532 480 bytes) — keep images below that and keep the power stable
+`scripts/build.sh` (585 728 bytes for the current ~456 KB image; stock V9.0.55 staging is
+532 480 bytes) — keep images below the applicable limit and keep the power stable
 during and right after the upload. The uploader validates the image header and rejects an
 app-only `firmware.bin` from PlatformIO: always upload the combined eboot+app file from
 `dist/` (the same format as the official GeekMagic `.bin`).
@@ -269,10 +337,10 @@ app-only `firmware.bin` from PlatformIO: always upload the combined eboot+app fi
   files are left untouched, so going back to the stock firmware via UART/backup remains
   possible.)
 - Weather cells show daily highs (orange) above lows (blue); positive values have no `+`.
-- The firmware uses ~40.3 KB static RAM (49.1 % of DRAM) and does not use TLS; weather and
-  geocoding are plain HTTP to `api.open-meteo.com` / `geocoding-api.open-meteo.com`, same
-  endpoints the stock firmware uses. Runtime VLW rendering keeps only one source glyph
-  buffered at a time (~4.8 KB).
+- The firmware uses ~46.6 KB static RAM (58 % of DRAM, including a 4.35 KB icon file
+  buffer) and does not use TLS; weather and geocoding are plain HTTP to
+  `api.open-meteo.com` / `geocoding-api.open-meteo.com`, same endpoints the stock firmware
+  uses. Runtime VLW rendering keeps only one source glyph buffered at a time (~4.8 KB).
 - Icons/fonts are extracted from GeekMagic's stock firmware for this personal
   modification; the GeekMagic assets remain their authors' property.
 - Going back: the stock LittleFS is never modified, so uploading an official
@@ -290,22 +358,21 @@ src/ui.{h,cpp}           ST7789 layout, RLE icon blitter, styled VLW text render
 src/vlw.{h,cpp}          runtime stock .vlw loader + scaled alpha glyph renderer
 src/style.{h,cpp}        /style.json per-element style model + baked-in defaults/validation
 src/web.{h,cpp}          ESP8266WebServer routes, OTA, AP DNS, /api/style
-src/webpage.h            generated gzipped configuration page from assets/webpage.html
-src/assets/icons.h       generated icon data
-src/assets/fonts.h       embedded fallback message font subset
-src/assets/embedded_fonts.h generated embedded Automate/Automata/Digital7Mono font glyph data
+src/webpage.h            generated Brotli/gzip configuration page from assets/webpage.html
+src/assets/icons.h       generated icon data (simulator / offload generator input)
 src/assets/themes.h      generated baked-in theme JSON header
 assets/themes/           baked-in theme style JSON files (selected by basename)
-assets/webpage.html      editable gzipped configuration page source
+assets/webpage.html      editable configuration page source (embedded compressed)
 assets/stock/            stock icons + fonts (Automate/Automata/Digital7 sources) used by scripts/gen_assets.py
-scripts/font_convert.py  WOFF2/OTF/TTF → VLW / LZSS glyph conversion helpers
-scripts/gen_assets.py    icon/font asset generator (Pillow)
+scripts/font_convert.py  WOFF2/OTF/TTF → VLW conversion helpers
+scripts/gen_assets.py    asset conversion helpers + simulator icon header generator
+scripts/gen_offload_assets.py generates dist/offload/ icon pack + custom VLW fonts
 scripts/embed_style.py   embeds assets/themes/*.json into src/assets/themes.h before build
-scripts/embed_webpage.py gzips assets/webpage.html into src/webpage.h before build
+scripts/embed_webpage.py compresses assets/webpage.html into src/webpage.h before build
 scripts/gen_version.py   generates build_version.h + simulator/version.js timestamp
 scripts/gen_sim_assets.py simulator asset bundle generator (base64 VLW + icon RLE)
 scripts/build.sh         build + copy to dist/ + size/MD5/fit checks
-upload.sh                upload dist/ image to a device IP/DNS name via /update
+upload.sh                full install: flash dist/ image, wait reboot, upload/verify LittleFS assets
 simulator/               standalone HTML/JS device simulator + style playground
 preview.png              rendered preview of the UI
 ```

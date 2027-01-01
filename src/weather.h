@@ -1,6 +1,10 @@
 #pragma once
 #include <Arduino.h>
-#include "assets/icons.h"
+// Weather icon indices match the entries in the LittleFS /alt_icons.bin pack.
+enum WeatherIconId {
+  WICON_01 = 0, WICON_02, WICON_03, WICON_04, WICON_09,
+  WICON_10, WICON_11, WICON_13, WICON_50, WICON_COUNT
+};
 
 struct ForecastDay {
   uint8_t icon;   // WeatherIconId (day variant)

@@ -1,9 +1,9 @@
 #include "ui.h"
 
+#include <LittleFS.h>
 #include <TFT_eSPI.h>
 #include <math.h>
 
-#include "assets/fonts.h"
 #include "config.h"
 #include "style.h"
 #include "vlw.h"
@@ -92,7 +92,6 @@ static int16_t g_date_w = 0;
 static UiRect g_time_rect = {0, 0, 0, 0};
 static UiRect g_sec_rect = {0, 0, 0, 0};
 static bool g_ui_ready = false;
-static uint16_t g_glyph_buf[24 * 43];
 static uint16_t g_icon_row[128];
 static uint16_t g_icon_rows[2][64];
 
@@ -138,6 +137,7 @@ static void date_fit_update(const struct tm& lt) {
   int16_t wd0 = vlw_text_width(day.font, day0, day.weight, wd);
   int16_t wt0 = vlw_text_width_date(date.font, date0, date.weight, ds);
   if (wd0 < 0 || wt0 < 0) {
+    nf.valid = false;
     g_date_fit = nf;
     return;
   }
@@ -200,95 +200,35 @@ static uint16_t blend565(uint16_t fg, uint16_t bg, uint8_t a) {
   return (uint16_t)((rxb & 0xF81F) | (xgx & 0x07E0));
 }
 
-static uint16_t decode_utf8(const char*& p) {
-  uint8_t c = (uint8_t)*p++;
-  if (c < 0x80) return c;
-  if ((c & 0xE0) == 0xC0 && *p) {
-    return (uint16_t)(((c & 0x1F) << 6) | ((uint8_t)*p++ & 0x3F));
-  }
-  return c;
+static int16_t fallback_width(uint8_t px, uint8_t weight, const char* str) {
+  int16_t w = vlw_text_width(STOCK_ALIBABA20, px, weight, str);
+  return w < 0 ? 0 : w;
 }
 
-static const AltGlyph* find_glyph(const AltFont& f, uint16_t u, AltGlyph& out) {
-  for (uint16_t i = 0; i < f.count; i++) {
-    memcpy_P(&out, &f.glyphs[i], sizeof(AltGlyph));
-    if (out.u == u) return &out;
-  }
-  return nullptr;
+static int16_t fallback_draw(int16_t x, int16_t y_top, const char* str, uint8_t px, uint8_t weight,
+                             uint16_t color) {
+  int16_t w = vlw_draw_text(tft, STOCK_ALIBABA20, px, weight, x, y_top, str, color, g_style.bg);
+  return w < 0 ? x : x + w;
 }
-
-static int16_t text_width(const AltFont& font, const char* str) {
-  AltFont f;
-  memcpy_P(&f, &font, sizeof(AltFont));
-  int16_t w = 0;
-  const char* p = str;
-  while (*p) {
-    uint16_t u = decode_utf8(p);
-    if (u == ' ') {
-      w += f.space_adv;
-      continue;
-    }
-    AltGlyph g;
-    if (find_glyph(f, u, g)) w += g.adv;
-    else w += f.space_adv;
-  }
-  return w;
-}
-
-static int16_t draw_text(const AltFont& font, int16_t x, int16_t y_top, const char* str,
-                         uint16_t fg) {
-  AltFont f;
-  memcpy_P(&f, &font, sizeof(AltFont));
-  int16_t cx = x;
-  const char* p = str;
-  while (*p) {
-    uint16_t u = decode_utf8(p);
-    if (u == ' ') {
-      cx += f.space_adv;
-      continue;
-    }
-    AltGlyph g;
-    if (!find_glyph(f, u, g)) {
-      cx += f.space_adv;
-      continue;
-    }
-    if (g.w && g.h && (uint32_t)g.w * g.h <= sizeof(g_glyph_buf) / sizeof(uint16_t)) {
-      int16_t gx = cx + g.dx;
-      int16_t gy = y_top + (f.ascent - g.dy);
-      uint16_t idx = 0;
-      for (uint8_t yy = 0; yy < g.h; yy++) {
-        for (uint8_t xx = 0; xx < g.w; xx++) {
-          uint8_t a = pgm_read_byte(f.bitmap + g.off + idx++);
-          g_glyph_buf[yy * g.w + xx] = a ? blend565(fg, g_style.bg, a) : g_style.bg;
-        }
-      }
-      tft.pushImage(gx, gy, g.w, g.h, g_glyph_buf);
-    }
-    cx += g.adv;
-  }
-  return cx;
-}
-
-static const AltFont& fallback_font(uint8_t) { return font_small; }
 
 static int16_t styled_width(uint8_t el, const char* str) {
   const ElementStyle& s = g_style.el[el];
   int16_t w = vlw_text_width(s.font, s.size, s.weight, str);
   if (w >= 0) return w;
-  return text_width(fallback_font(el), str);
+  return fallback_width(s.size, s.weight, str);
 }
 
 static int16_t styled_width_px(uint8_t el, uint8_t px, const char* str) {
   const ElementStyle& s = g_style.el[el];
   int16_t w = vlw_text_width(s.font, px, s.weight, str);
   if (w >= 0) return w;
-  return text_width(fallback_font(el), str);
+  return fallback_width(px, s.weight, str);
 }
 
 static int16_t styled_draw(uint8_t el, int16_t x, int16_t y_top, const char* str, uint16_t color) {
   const ElementStyle& s = g_style.el[el];
   int16_t w = vlw_draw_text(tft, s.font, s.size, s.weight, x, y_top, str, color, g_style.bg);
-  if (w < 0) return draw_text(fallback_font(el), x, y_top, str, color);
+  if (w < 0) return fallback_draw(x, y_top, str, s.size, s.weight, color);
   return x + w;
 }
 
@@ -296,7 +236,7 @@ static int16_t styled_draw_px(uint8_t el, uint8_t px, int16_t x, int16_t y_top, 
                               uint16_t color) {
   const ElementStyle& s = g_style.el[el];
   int16_t w = vlw_draw_text(tft, s.font, px, s.weight, x, y_top, str, color, g_style.bg);
-  if (w < 0) return draw_text(fallback_font(el), x, y_top, str, color);
+  if (w < 0) return fallback_draw(x, y_top, str, px, s.weight, color);
   return x + w;
 }
 
@@ -304,14 +244,14 @@ static int16_t styled_width_px_date(uint8_t el, uint8_t px, const char* str) {
   const ElementStyle& s = g_style.el[el];
   int16_t w = vlw_text_width_date(s.font, px, s.weight, str);
   if (w >= 0) return w;
-  return text_width(fallback_font(el), str);
+  return fallback_width(px, s.weight, str);
 }
 
 static int16_t styled_draw_px_date(uint8_t el, uint8_t px, int16_t x, int16_t y_top,
                                    const char* str, uint16_t color) {
   const ElementStyle& s = g_style.el[el];
   int16_t w = vlw_draw_text_date(tft, s.font, px, s.weight, x, y_top, str, color, g_style.bg);
-  if (w < 0) return draw_text(fallback_font(el), x, y_top, str, color);
+  if (w < 0) return fallback_draw(x, y_top, str, px, s.weight, color);
   return x + w;
 }
 
@@ -362,13 +302,49 @@ static void decode_icon_row(IconReader& r, uint16_t* out, uint16_t w, uint16_t b
   }
 }
 
-static void draw_icon_rle(const IconRle* table, uint8_t idx, int16_t x, int16_t y, uint8_t size,
-                          uint16_t bg) {
-  IconRle icon;
-  memcpy_P(&icon, &table[idx], sizeof(IconRle));
+struct IconData {
+  uint16_t w, h, nruns;
+  const uint8_t* runs;
+};
+
+static uint8_t s_icon_data[4352];
+
+static bool load_icon_file(uint8_t idx, IconData& icon) {
+  if (!g_fs_ok || idx >= WICON_COUNT) return false;
+  File f = LittleFS.open("/icons/alt_icons.bin", "r");
+  if (!f) f = LittleFS.open("/alt_icons.bin", "r");
+  if (!f) return false;
+  uint8_t hdr[8];
+  uint8_t ent[8];
+  if (f.read(hdr, 8) != 8 || memcmp(hdr, "AIC1", 4) || idx >= hdr[4]) {
+    f.close();
+    return false;
+  }
+  if (!f.seek(8 + (uint32_t)idx * 8) || f.read(ent, 8) != 8) {
+    f.close();
+    return false;
+  }
+  uint16_t off = (uint16_t)(ent[0] | ((uint16_t)ent[1] << 8));
+  uint16_t len = (uint16_t)(ent[2] | ((uint16_t)ent[3] << 8));
+  uint8_t w = ent[4], h = ent[5];
+  if (!len || (len % 3) || len > sizeof(s_icon_data) || !w || !h || w > 64 || h > 64 ||
+      !f.seek(off) || f.read(s_icon_data, len) != (int)len) {
+    f.close();
+    return false;
+  }
+  f.close();
+  icon.w = w;
+  icon.h = h;
+  icon.nruns = len / 3;
+  icon.runs = s_icon_data;
+  return true;
+}
+
+static void draw_icon_rle(uint8_t idx, int16_t x, int16_t y, uint8_t size, uint16_t bg) {
   if (size < 1) return;
   if (size > sizeof(g_icon_row) / sizeof(g_icon_row[0])) size = sizeof(g_icon_row) / sizeof(g_icon_row[0]);
-  if (icon.w == 0 || icon.h == 0 || icon.w > 64 || icon.h > 64) return;
+  IconData icon;
+  if (!load_icon_file(idx, icon)) return;
 
   // RLE runs are continuous across rows; each 24-bit run is
   // count(4) | alpha(4) | rgb565(16).  Rows are composited against
@@ -429,10 +405,10 @@ void ui_set_brightness(uint8_t pct) {
   analogWrite(TFT_BL, 255 - duty);  // backlight is active low
 }
 
-static int16_t msg_text_width(const char* str) { return text_width(font_small, str); }
+static int16_t msg_text_width(const char* str) { return fallback_width(13, 0, str); }
 
 static void msg_text_draw(const char* str, int16_t x, int16_t y) {
-  draw_text(font_small, x, y, str, 0xFFFF);
+  fallback_draw(x, y, str, 13, 0, 0xFFFF);
 }
 
 void ui_show_message(const char* l1, const char* l2, const char* l3) {
@@ -626,7 +602,7 @@ static void draw_cell_icon(const WeatherData& w, int i, const UiLayout& L, int16
   int16_t icon_y = area_y0 + (area_h - ic_size) / 2;
   if (icon_y < y0 + 1) icon_y = y0 + 1;
   if (icon_y + ic_size - 1 > y1) icon_y = y1 - ic_size + 1;
-  draw_icon_rle(ICONS_WEATHER, idx, icon_x, icon_y, (uint8_t)ic_size, g_style.bg);
+  draw_icon_rle(idx, icon_x, icon_y, (uint8_t)ic_size, g_style.bg);
 }
 
 static void draw_high_low(const WeatherData& w, int i, const UiLayout& L) {
