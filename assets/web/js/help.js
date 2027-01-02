@@ -5,8 +5,8 @@
   const SECTIONS = [
     {
       title: 'Core modes and apps',
-      html: '<p>The configuration page has three modes: <b>Core</b>, <b>Weather</b> and <b>Finance</b>. Each mode shows only its own tabs. Core contains General, Apps, Network, Files, Firmware and Info; Weather contains Style and Data; Finance contains Source and Style.</p>' +
-        '<p>The Core <b>Apps</b> tab chooses whether the display stays on one app or cycles between Weather and Finance at the configured interval. The Finance tab configures symbols, symbol cycling/refresh intervals and whether to stay on a specific symbol.</p>',
+      html: '<p>The configuration page has three modes: <b>Core</b>, <b>Weather</b> and <b>Finance</b>. Each mode shows only its own tabs. Core contains General, Network, Files, Firmware and Info; Weather contains Style and Data; Finance contains Source and Style.</p>' +
+        '<p>The Core <b>General</b> tab chooses whether the display stays on one app or cycles between Weather and Finance at the configured interval. The Finance tab configures symbols, symbol cycling/refresh intervals and whether to stay on a specific symbol.</p>',
     },
     {
       title: 'Network / Wi-Fi',
@@ -21,7 +21,7 @@
     {
       title: 'Finance',
       html: '<p>The Finance → <b>Source</b> tab configures the optional finance app and the active display app. Add crypto or US stock symbols (up to 8) with the list editor. Crypto plain symbols such as <code>BTC</code> become <code>BTCUSDT</code>; full pairs like <code>ETHUSDT</code> also work. Stock tickers such as <code>AAPL</code>, <code>NVDA</code>, <code>MSFT</code> are detected automatically; common names like Apple, Nvidia and Microsoft are mapped to tickers. The display shows price, percentage/absolute change and a trend chart (24 h hourly for crypto, 24-day daily for stocks).</p>' +
-        '<p>The Finance → <b>Style</b> tab configures colors for every component (background, card, border, badge, text, price, up/down change and chart, muted, grid, range label); they are stored under <code>colors</code> in <code>/config/finance/config.json</code>. Selectors and color changes apply immediately. Symbol cycling uses partial redraws so the screen no longer flashes. Web assets are loaded from <code>/apps/finance/</code>. Crypto data comes from the plain-HTTP Binance endpoint <code>data-api.binance.vision</code>; US stocks use Tencent plain-HTTP quote and daily kline endpoints (<code>qt.gtimg.cn</code>, <code>proxy.finance.qq.com</code>).</p>',
+        '<p>The Finance → <b>Style</b> tab configures colors for every component (background, quotes and chart panel backgrounds, border, badge, text, price, up/down change and chart, muted, grid, range label); they are stored under <code>colors</code> in <code>/config/finance/config.json</code>. Selectors and color changes apply immediately. Symbol cycling uses partial redraws so the screen no longer flashes. Web assets are loaded from <code>/apps/finance/</code>. Crypto data comes from the plain-HTTP Binance endpoint <code>data-api.binance.vision</code>; US stocks use Tencent plain-HTTP quote and daily kline endpoints (<code>qt.gtimg.cn</code>, <code>proxy.finance.qq.com</code>).</p>',
     },
     {
       title: 'Time & display',
@@ -58,17 +58,14 @@
   const TOPICS = {
     general: {
       title: 'General help',
-      html: '<p>Brightness changes apply immediately while dragging. Night dimming switches between the main brightness and the configured night brightness using local time; a manual UTC offset overrides the API timezone offset.</p>' +
-        '<p>Time is synchronised from NTP, falling back to the weather server HTTP <code>Date</code> header when NTP is blocked. The NTP interval adapts from 5 minutes up to 1280 minutes based on measured drift, with a small software skew correction between syncs.</p>',
-    },
-    apps: {
-      title: 'Apps help',
-      html: '<p>The Apps tab chooses how the display chooses between the two apps.</p>' +
+      html: '<p><b>App mode</b> chooses how the display chooses between the two apps:</p>' +
         '<ul>' +
         '<li><b>Stay on one app</b> keeps the selected <b>Display app</b> on screen.</li>' +
         '<li><b>Cycle between apps</b> rotates Weather → Finance → Weather every <b>Cycle every</b> seconds.</li>' +
         '</ul>' +
-        '<p>Changes are applied immediately when a selector is changed. All dropdown selectors can be navigated with the keyboard: focus one and press ArrowUp / ArrowDown to choose and apply the previous/next entry. App switching uses partial redraws to avoid screen flashes.</p>',
+        '<p>App changes are applied immediately when a selector is changed. All dropdown selectors can be navigated with the keyboard: focus one and press ArrowUp / ArrowDown to choose and apply the previous/next entry. App switching uses partial redraws to avoid screen flashes.</p>' +
+        '<p>Brightness changes apply immediately while dragging. Night dimming switches between the main brightness and the configured night brightness using local time; a manual UTC offset overrides the API timezone offset.</p>' +
+        '<p>Time is synchronised from NTP, falling back to the weather server HTTP <code>Date</code> header when NTP is blocked. The NTP interval adapts from 5 minutes up to 1280 minutes based on measured drift, with a small software skew correction between syncs.</p>',
     },
     finance: {
       title: 'Finance help',

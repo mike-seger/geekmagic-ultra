@@ -60,13 +60,13 @@
   const LS_APPS = 'smalltv-alt-sim-apps-v1';
 
   const FIN_COLOR_DEFS = [
-    ['bg', 'Background'], ['panel', 'Card background'], ['border', 'Card border'],
+    ['bg', 'Background'], ['quotes_bg', 'Quotes background'], ['chart_bg', 'Chart background'], ['border', 'Card border'],
     ['badge', 'Badge'], ['badge_text', 'Badge text'], ['symbol', 'Symbol'], ['clock', 'Clock'],
     ['price', 'Price'], ['up', 'Positive change & chart'], ['down', 'Negative change & chart'],
     ['muted', 'Loading / muted'], ['grid', 'Chart grid'], ['range', 'Trend range label'],
   ];
   const FIN_COLOR_DEFAULT = {
-    bg: 99, panel: 2246, border: 6538, badge: 15390, badge_text: 63455,
+    bg: 99, quotes_bg: 2246, chart_bg: 2246, border: 6538, badge: 15390, badge_text: 63455,
     symbol: 63455, clock: 63455, price: 63455, up: 16114, down: 64203,
     muted: 38232, grid: 6505, range: 63455, badge_auto: true,
   };
@@ -374,6 +374,7 @@
     const primary = getFont(fontId);
     const fallback = fontId === FONT_ID.Alibaba20 ? null : getFont(FONT_ID.Alibaba20);
     const rowPx = new Uint16Array(128);
+    const rowA = bg === null ? new Uint8Array(128) : null;
     let cx = x;
     for (const ch of str) {
       const u = ch.codePointAt(0);
@@ -432,18 +433,32 @@
             const topv = a00 * (256 - wx) + a10 * wx;
             const botv = a01 * (256 - wx) + a11 * wx;
             const a = (topv * (256 - wy) + botv * wy) >> 16;
-            rowPx[tx] = a ? blend565(color, bg, a) : bg;
+            if (rowA) rowA[tx] = a;
+            else rowPx[tx] = a ? blend565(color, bg, a) : bg;
           }
           const ry = top + ty;
           if (ry >= 0 && ry < H) {
-            for (let tx = 0; tx < dw; tx++) {
-              const px = gx + tx;
-              if (px >= 0 && px < W) fb[ry * W + px] = rowPx[tx];
-            }
-            if (weight) {
+            if (rowA) {
               for (let tx = 0; tx < dw; tx++) {
-                const px = gx + 1 + tx;
+                const a = rowA[tx];
+                if (!a) continue;
+                const px = gx + tx;
+                if (px >= 0 && px < W) fb[ry * W + px] = blend565(color, fb[ry * W + px], a);
+                if (weight) {
+                  const px2 = px + 1;
+                  if (px2 >= 0 && px2 < W) fb[ry * W + px2] = blend565(color, fb[ry * W + px2], a);
+                }
+              }
+            } else {
+              for (let tx = 0; tx < dw; tx++) {
+                const px = gx + tx;
                 if (px >= 0 && px < W) fb[ry * W + px] = rowPx[tx];
+              }
+              if (weight) {
+                for (let tx = 0; tx < dw; tx++) {
+                  const px = gx + 1 + tx;
+                  if (px >= 0 && px < W) fb[ry * W + px] = rowPx[tx];
+                }
               }
             }
           }
@@ -894,9 +909,9 @@
     const reg = FONT_ID.AutomateRegular, light = FONT_ID.AutomateLight;
 
     fillScreen(c.bg);
-    fillRoundRect(8, 8, 224, 130, 10, c.panel);
+    fillRoundRect(8, 8, 224, 130, 10, c.quotes_bg);
     drawRoundRect(8, 8, 224, 130, 10, c.border);
-    fillRoundRect(8, 144, 224, 88, 10, c.panel);
+    fillRoundRect(8, 144, 224, 88, 10, c.chart_bg);
     drawRoundRect(8, 144, 224, 88, 10, c.border);
 
     let badgeColor = c.badge, badgeText = c.badge_text;
@@ -913,19 +928,19 @@
     renderStyled(true, reg, 22, 0, Math.floor(32 - bw / 2), 21, badge, badgeText, badgeColor);
 
     let symSize = 18;
-    while (symSize > 10 && renderStyled(false, reg, symSize, 0, 0, 0, sym, 0, c.panel) > 118) symSize--;
-    renderStyled(true, reg, symSize, 0, 56, headerTop + Math.floor((headerH - symSize) / 2), sym, c.symbol, c.panel);
+    while (symSize > 10 && renderStyled(false, reg, symSize, 0, 0, 0, sym, 0, c.quotes_bg) > 118) symSize--;
+    renderStyled(true, reg, symSize, 0, 56, headerTop + Math.floor((headerH - symSize) / 2), sym, c.symbol, c.quotes_bg);
 
     const t = localParts();
     const clock = `${String(t.hour).padStart(2, '0')}:${String(t.min).padStart(2, '0')}`;
-    const cw = renderStyled(false, light, 16, 0, 0, 0, clock, 0, c.panel);
-    renderStyled(true, light, 16, 0, 224 - cw, headerTop + Math.floor((headerH - 16) / 2), clock, c.clock, c.panel);
+    const cw = renderStyled(false, light, 16, 0, 0, 0, clock, 0, c.quotes_bg);
+    renderStyled(true, light, 16, 0, 224 - cw, headerTop + Math.floor((headerH - 16) / 2), clock, c.clock, c.quotes_bg);
 
     const priceStr = q.valid ? finFormatFixed(q.price, q.price < 1 ? 4 : 2, false) : '--';
     const priceTop = headerTop + headerH + rowGap;
     const lowerRowsH = 89 - 3 * rowGap;
     let priceSize = 42;
-    while (priceSize > 12 && renderStyled(false, reg, priceSize, 0, 0, 0, priceStr, 0, c.panel) > 212) priceSize--;
+    while (priceSize > 12 && renderStyled(false, reg, priceSize, 0, 0, 0, priceStr, 0, c.quotes_bg) > 212) priceSize--;
     let lowerSum = lowerRowsH - priceSize;
     if (lowerSum < 16) {
       let maxPriceH = Math.max(8, lowerRowsH - 16);
@@ -935,7 +950,7 @@
     let pctSize = Math.round(20 * lowerSum / 35);
     if (pctSize >= lowerSum) pctSize = lowerSum > 1 ? lowerSum - 1 : 1;
     let absSize = Math.max(1, lowerSum - pctSize);
-    renderStyled(true, reg, priceSize, 0, 14, priceTop, priceStr, c.price, c.panel);
+    renderStyled(true, reg, priceSize, 0, 14, priceTop, priceStr, c.price, c.quotes_bg);
 
     const pctY = priceTop + priceSize + rowGap;
     const absY = pctY + pctSize + rowGap;
@@ -943,12 +958,12 @@
       const chg = q.change_abs < 0 ? c.down : c.up;
       const pctStr = finFormatFixed(q.change_pct, 1, true) + '%';
       const absStr = finFormatFixed(q.change_abs, 2, true);
-      const pw = renderStyled(false, reg, pctSize, 0, 0, 0, pctStr, 0, c.panel);
-      renderStyled(true, reg, pctSize, 0, 224 - pw, pctY, pctStr, chg, c.panel);
-      const aw = renderStyled(false, light, absSize, 0, 0, 0, absStr, 0, c.panel);
-      renderStyled(true, light, absSize, 0, 224 - aw, absY, absStr, chg, c.panel);
+      const pw = renderStyled(false, reg, pctSize, 0, 0, 0, pctStr, 0, c.quotes_bg);
+      renderStyled(true, reg, pctSize, 0, 224 - pw, pctY, pctStr, chg, c.quotes_bg);
+      const aw = renderStyled(false, light, absSize, 0, 0, 0, absStr, 0, c.quotes_bg);
+      renderStyled(true, light, absSize, 0, 224 - aw, absY, absStr, chg, c.quotes_bg);
 
-      const cx0 = 18, cx1 = 222, cy0 = 154, cy1 = 198;
+      const cx0 = 11, cx1 = 228, cy0 = 149, cy1 = 226;
       for (let k = 1; k < 4; k++) {
         const x = cx0 + Math.floor((cx1 - cx0) * k / 4);
         drawFastVLine(x, cy0, cy1 - cy0 + 1, c.grid);
@@ -975,9 +990,9 @@
         }
       }
     } else {
-      renderStyled(true, light, 12, 0, 86, 170, 'loading...', c.muted, c.panel);
+      renderStyled(true, light, 12, 0, 86, 170, 'loading...', c.muted, c.chart_bg);
     }
-    renderStyled(true, light, 16, 0, 16, 206, isCryptoSymbol(sym) ? '24h' : '24d', c.range, c.panel);
+    renderStyled(true, light, 16, 0, 16, 206, isCryptoSymbol(sym) ? '24h' : '24d', c.range, null);
   }
 
   function renderMessage(lines) {
@@ -1093,7 +1108,7 @@
   }
 
   const SIM_MODE_TABS = {
-    core: ['general', 'apps', 'network', 'files', 'firmware', 'device'],
+    core: ['general', 'network', 'files', 'firmware', 'device'],
     weather: ['style', 'data'],
     finance: ['finance', 'finstyle'],
   };
@@ -1502,6 +1517,11 @@
         if (Number.isFinite(f.refresh_min)) state.finance.refresh_min = clamp(f.refresh_min, 1, 60);
         if (!Number.isFinite(f.row_gap) && f.refresh_min === 5) state.finance.refresh_min = 10;
         if (Number.isFinite(f.row_gap)) state.finance.row_gap = clamp(f.row_gap, 0, 10);
+        if (f.colors && f.colors.panel !== undefined) {
+          if (f.colors.quotes_bg === undefined) f.colors.quotes_bg = f.colors.panel;
+          if (f.colors.chart_bg === undefined) f.colors.chart_bg = f.colors.panel;
+          delete f.colors.panel;
+        }
         state.finance.colors = Object.assign({}, FIN_COLOR_DEFAULT, f.colors || {});
         state.finance.stay = (f.stay >= 0 && f.stay < state.finance.symbols.length) ? f.stay : -1;
       }

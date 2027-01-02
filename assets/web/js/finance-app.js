@@ -8,13 +8,13 @@ function finRgb565(r,g,b){ return ((r&248)<<8)|((g&252)<<3)|(b>>3); }
 function finC565Hex(c){ let r=(c>>11)&31,g=(c>>5)&63,b=c&31; r=(r*255/31)|0; g=(g*255/63)|0; b=(b*255/31)|0; return '#'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join(''); }
 function finHex565(h){ const n=parseInt(h.slice(1),16); return ((n>>16&248)<<8)|((n>>8&252)<<3)|((n&255)>>3); }
 const FIN_COLOR_DEFS=[
-  ['bg','Background'],['panel','Card background'],['border','Card border'],
+  ['bg','Background'],['quotes_bg','Quotes background'],['chart_bg','Chart background'],['border','Card border'],
   ['badge','Badge'],['badge_text','Badge text'],['symbol','Symbol'],['clock','Clock'],
   ['price','Price'],['up','Positive change & chart'],['down','Negative change & chart'],
   ['muted','Loading / muted'],['grid','Chart grid'],['range','Trend range label']
 ];
 const FIN_COLOR_DEFAULT={
-  bg:finRgb565(7,12,24), panel:finRgb565(15,26,48), border:finRgb565(28,48,80),
+  bg:finRgb565(7,12,24), quotes_bg:finRgb565(15,26,48), chart_bg:finRgb565(15,26,48), border:finRgb565(28,48,80),
   badge:finRgb565(60,130,246), badge_text:finRgb565(245,248,255),
   symbol:finRgb565(245,248,255), clock:finRgb565(245,248,255), price:finRgb565(245,248,255),
   up:finRgb565(61,220,151), down:finRgb565(255,91,91), muted:finRgb565(150,168,196),

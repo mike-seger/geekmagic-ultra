@@ -32,7 +32,6 @@
     </nav>
     <nav class="tabs" role="tablist">
       <button class="tabbtn hidden" data-tab="general" onclick="showTab('general')">General</button>
-      <button class="tabbtn hidden" data-tab="apps" onclick="showTab('apps')">Apps</button>
       <button class="tabbtn hidden" data-tab="network" onclick="showTab('network')">Network</button>
       <button class="tabbtn hidden" data-tab="files" onclick="showTab('files')">Files</button>
       <button class="tabbtn hidden" data-tab="firmware" onclick="showTab('firmware')">Firmware</button>
@@ -45,8 +44,13 @@
 
     <div id="tab-general" class="tabpanel">
       <section>
-        <div class="row">Simulated local time: <b id="simTime">—</b></div>
         <div class="row">Brightness <input id="brt" type="range" min="0" max="100" oninput="onTimeInput()"> <span id="bv"></span></div>
+        <div class="row">App mode <select id="simAppMode" onchange="onAppsInput()">
+          <option value="0">Stay on one app</option><option value="1">Cycle between apps</option></select></div>
+        <div class="row">Display app <select id="simAppChoice" onchange="onAppsInput()">
+          <option value="0">Weather clock</option><option value="1">Finance</option></select></div>
+        <div class="row">Cycle every <input id="simAppCycle" type="number" min="5" max="3600" onchange="onAppsInput()"> s</div>
+        <div class="row">Simulated local time: <b id="simTime">—</b></div>
         <div class="row"><label><input id="nen" type="checkbox" onchange="onTimeInput()"> Night dimming</label>
           from <select id="nstart"></select> to <select id="nend"></select>
           brightness <input id="nb2" type="number" min="0" max="100"></div>
@@ -73,17 +77,6 @@
         <div class="row"><button onclick="saveWifi()">Save Wi-Fi &amp; restart</button>
           <button class="alt" onclick="enterApMode()">Restart in AP setup mode</button></div>
         <div class="note">An empty SSID or a network name containing “fail” simulates the AP fallback.</div>
-      </section>
-    </div>
-
-    <div id="tab-apps" class="tabpanel">
-      <section>
-        <div class="row">App mode <select id="simAppMode" onchange="onAppsInput()">
-          <option value="0">Stay on one app</option><option value="1">Cycle between apps</option></select></div>
-        <div class="row">Display app <select id="simAppChoice" onchange="onAppsInput()">
-          <option value="0">Weather clock</option><option value="1">Finance</option></select></div>
-        <div class="row">Cycle every <input id="simAppCycle" type="number" min="5" max="3600" onchange="onAppsInput()"> s</div>
-        <div class="note">Cycle mode rotates Weather → Finance → Weather. Stay mode keeps the selected app on screen. Changes are applied immediately.</div>
       </section>
     </div>
 

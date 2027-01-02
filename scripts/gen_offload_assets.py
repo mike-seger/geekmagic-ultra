@@ -10,9 +10,7 @@ Outputs to dist/offload/:
   - apps/common/js/vlw-viewer.js.gz        : VLW preview renderer
   - apps/common/js/help.js.gz              : help overlay content
   - apps/common/js/app.js.gz               : common web UI logic
-  - apps/common/js/apps-app.js.gz          : Core Apps tab logic
   - apps/common/tabs/device.html.gz        : Device/status tab fragment
-  - apps/common/tabs/apps.html.gz          : Core Apps tab fragment
   - apps/weather/js/icon-viewer.js.gz      : AIC1 alt_icons.bin viewer
   - apps/common/js/general-app.js.gz       : Core General UI logic
   - apps/common/tabs/general.html.gz       : Core General tab fragment
@@ -50,8 +48,6 @@ WEB_FILES = [
     ("js/help.js", "apps/common/js/help.js"),
     ("js/app.js", "apps/common/js/app.js"),
     ("tabs/device.html", "apps/common/tabs/device.html"),
-    ("js/apps-app.js", "apps/common/js/apps-app.js"),
-    ("tabs/apps.html", "apps/common/tabs/apps.html"),
     ("js/icon-viewer.js", "apps/weather/js/icon-viewer.js"),
     ("js/general-app.js", "apps/common/js/general-app.js"),
     ("tabs/general.html", "apps/common/tabs/general.html"),
@@ -110,7 +106,8 @@ def main():
         shutil.rmtree(OUT / rel, ignore_errors=True)
     shutil.rmtree(OUT / "apps" / "weather" / "fonts", ignore_errors=True)
     for rel in ["apps/weather/js/weather-app.js.gz", "apps/weather/tabs/weather.html.gz",
-                "apps/weather/tabs/time.html.gz"]:
+                "apps/weather/tabs/time.html.gz", "apps/common/js/apps-app.js.gz",
+                "apps/common/tabs/apps.html.gz"]:
         old = OUT / rel
         if old.exists():
             old.unlink()

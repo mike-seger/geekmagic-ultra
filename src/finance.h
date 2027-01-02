@@ -3,7 +3,8 @@
 
 struct FinanceColors {
   uint16_t bg;
-  uint16_t panel;
+  uint16_t quotes_bg;
+  uint16_t chart_bg;
   uint16_t border;
   uint16_t badge;
   uint16_t badge_text;

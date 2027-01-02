@@ -67,7 +67,7 @@ const char* CONFIG_PATH = "/config/finance/config.json";
 const char* CONFIG_TMP = "/config/finance/config.tmp";
 
 FinRect s_r_symbol = {}, s_r_clock = {}, s_r_price = {}, s_r_pct = {}, s_r_abs = {},
-        s_r_loading = {}, s_r_range = {};
+        s_r_loading = {};
 
 uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) {
   return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
@@ -75,7 +75,8 @@ uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) {
 
 void set_color_defaults(FinanceColors& c) {
   c.bg = rgb565(7, 12, 24);
-  c.panel = rgb565(15, 26, 48);
+  c.quotes_bg = rgb565(15, 26, 48);
+  c.chart_bg = rgb565(15, 26, 48);
   c.border = rgb565(28, 48, 80);
   c.badge = rgb565(60, 130, 246);
   c.badge_text = rgb565(245, 248, 255);
@@ -154,7 +155,12 @@ void set_defaults(FinanceConfig& cfg) {
 void load_colors_json(JsonVariantConst v, FinanceColors& c) {
   if (!v.is<JsonObjectConst>()) return;
   c.bg = (uint16_t)(v["bg"] | (int)c.bg);
-  c.panel = (uint16_t)(v["panel"] | (int)c.panel);
+  if (v["panel"].is<int>()) {
+    c.quotes_bg = (uint16_t)v["panel"].as<int>();
+    c.chart_bg = c.quotes_bg;
+  }
+  c.quotes_bg = (uint16_t)(v["quotes_bg"] | (int)c.quotes_bg);
+  c.chart_bg = (uint16_t)(v["chart_bg"] | (int)c.chart_bg);
   c.border = (uint16_t)(v["border"] | (int)c.border);
   c.badge = (uint16_t)(v["badge"] | (int)c.badge);
   c.badge_text = (uint16_t)(v["badge_text"] | (int)c.badge_text);
@@ -221,7 +227,8 @@ bool save_config() {
   JsonObject col = doc["colors"].to<JsonObject>();
   const FinanceColors& c = s_cfg.colors;
   col["bg"] = c.bg;
-  col["panel"] = c.panel;
+  col["quotes_bg"] = c.quotes_bg;
+  col["chart_bg"] = c.chart_bg;
   col["border"] = c.border;
   col["badge"] = c.badge;
   col["badge_text"] = c.badge_text;
@@ -719,10 +726,10 @@ void finance_ui_update(bool force) {
     // Cover the screen in fixed regions instead of clearing it all first, so
     // switching apps does not show a blank full-screen background flash.
     tft.fillRect(8, 8, 224, 130, c.bg);
-    tft.fillRoundRect(8, 8, 224, 130, 10, c.panel);
+    tft.fillRoundRect(8, 8, 224, 130, 10, c.quotes_bg);
     tft.drawRoundRect(8, 8, 224, 130, 10, c.border);
     tft.fillRect(8, 144, 224, 88, c.bg);
-    tft.fillRoundRect(8, 144, 224, 88, 10, c.panel);
+    tft.fillRoundRect(8, 144, 224, 88, 10, c.chart_bg);
     tft.drawRoundRect(8, 144, 224, 88, 10, c.border);
     tft.fillRect(0, 0, 240, 8, c.bg);
     tft.fillRect(0, 8, 8, 224, c.bg);
@@ -735,7 +742,6 @@ void finance_ui_update(bool force) {
     s_r_pct = {};
     s_r_abs = {};
     s_r_loading = {};
-    s_r_range = {};
     s_layout_drawn = true;
   }
 
@@ -765,7 +771,7 @@ void finance_ui_update(bool force) {
     }
     fin_draw_text_tracked(tft, STOCK_AUTOMATE_REGULAR, sym_size, 56,
                           (int16_t)(header_top + (header_h - sym_size) / 2), sym, c.symbol,
-                          c.panel, s_r_symbol);
+                          c.quotes_bg, s_r_symbol);
 
     char pricebuf[32];
     if (q.valid) {
@@ -796,7 +802,7 @@ void finance_ui_update(bool force) {
     uint8_t abs_size = (uint8_t)(lower_sum - (int16_t)pct_size);
     if (!abs_size) abs_size = 1;
     fin_draw_text_tracked(tft, STOCK_AUTOMATE_REGULAR, price_size, 14, price_top, pricebuf,
-                          c.price, c.panel, s_r_price);
+                          c.price, c.quotes_bg, s_r_price);
 
     const int16_t pct_y = (int16_t)(price_top + price_size + row_gap);
     const int16_t abs_y = (int16_t)(pct_y + pct_size + row_gap);
@@ -807,13 +813,13 @@ void finance_ui_update(bool force) {
       strncat(pctbuf, "%", sizeof(pctbuf) - strlen(pctbuf) - 1);
       format_fixed(q.change_abs, 2, true, absbuf, sizeof(absbuf));
       fin_draw_text_right_tracked(tft, STOCK_AUTOMATE_REGULAR, pct_size, 224, pct_y, pctbuf,
-                                  chg, c.panel, s_r_pct);
+                                  chg, c.quotes_bg, s_r_pct);
       fin_draw_text_right_tracked(tft, STOCK_AUTOMATE_LIGHT, abs_size, 224, abs_y, absbuf,
-                                  chg, c.panel, s_r_abs);
+                                  chg, c.quotes_bg, s_r_abs);
 
-      const int16_t cx0 = 18, cx1 = 222, cy0 = 154, cy1 = 198;
-      tft.fillRect(17, 153, 206, 46, c.panel);
-      clear_fin_rect_old(tft, s_r_loading, {}, c.panel);
+      const int16_t cx0 = 11, cx1 = 228, cy0 = 149, cy1 = 226;
+      clear_fin_rect_old(tft, s_r_loading, {}, c.chart_bg);
+      tft.fillRect(cx0, cy0, cx1 - cx0 + 1, cy1 - cy0 + 1, c.chart_bg);
       for (uint8_t k = 1; k < 4; k++) {
         int16_t x = (int16_t)(cx0 + (cx1 - cx0) * k / 4);
         tft.drawFastVLine(x, cy0, cy1 - cy0 + 1, c.grid);
@@ -847,21 +853,20 @@ void finance_ui_update(bool force) {
         }
       }
     } else {
-      clear_fin_rect_old(tft, s_r_pct, {}, c.panel);
-      clear_fin_rect_old(tft, s_r_abs, {}, c.panel);
-      tft.fillRect(17, 153, 206, 46, c.panel);
+      clear_fin_rect_old(tft, s_r_pct, {}, c.quotes_bg);
+      clear_fin_rect_old(tft, s_r_abs, {}, c.quotes_bg);
+      tft.fillRect(11, 149, 218, 78, c.chart_bg);
       fin_draw_text_tracked(tft, STOCK_AUTOMATE_LIGHT, 12, 86, 170, "loading...", c.muted,
-                            c.panel, s_r_loading);
+                            c.chart_bg, s_r_loading);
     }
 
-    fin_draw_text_tracked(tft, STOCK_AUTOMATE_LIGHT, 16, 16, 206,
-                          is_crypto_symbol(sym) ? "24h" : "24d", c.range, c.panel,
-                          s_r_range);
+    vlw_draw_text_transparent(tft, STOCK_AUTOMATE_LIGHT, 16, 0, 16, 206,
+                              is_crypto_symbol(sym) ? "24h" : "24d", c.range);
   }
 
   if (data_changed || clock_changed) {
     fin_draw_text_right_tracked(tft, STOCK_AUTOMATE_LIGHT, 16, 224, 24, clock, c.clock,
-                                c.panel, s_r_clock);
+                                c.quotes_bg, s_r_clock);
   }
 
   s_drawn = true;

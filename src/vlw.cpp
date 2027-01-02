@@ -185,7 +185,7 @@ static uint8_t sample_alpha(const uint8_t* src, uint32_t sw, uint32_t sh, int32_
 
 static int16_t render_styled(TFT_eSPI* tft, uint8_t font, uint8_t size, uint8_t weight,
                              int16_t x, int16_t y_top, const char* str, uint16_t color,
-                             uint16_t bg, bool draw) {
+                             uint16_t bg, bool draw, bool transparent = false) {
   if (!str || !str[0] || !vlw_font_valid(font) || size == 0) return 0;
   uint8_t n = 0;
   uint16_t chars[MAX_GLYPHS];
@@ -218,6 +218,8 @@ static int16_t render_styled(TFT_eSPI* tft, uint8_t font, uint8_t size, uint8_t 
     }
   }
 
+  const uint16_t row_key = (color != 0xFFFF) ? 0xFFFF : 0xFFFE;
+  static const uint8_t dither2x2[4] = {32, 160, 224, 96};
   int16_t cx = x;
   for (uint8_t i = 0; i < n; i++) {
     uint16_t u = chars[i];
@@ -280,7 +282,7 @@ static int16_t render_styled(TFT_eSPI* tft, uint8_t font, uint8_t size, uint8_t 
       int16_t cell_bottom = glyph_bottom > line_bottom ? glyph_bottom : line_bottom;
       uint32_t cell_h = (uint32_t)(cell_bottom - cell_top);
       for (uint32_t ty = 0; ty < cell_h; ty++) {
-        for (uint32_t k = 0; k < cell_w; k++) s_row[k] = bg;
+        for (uint32_t k = 0; k < cell_w; k++) s_row[k] = transparent ? row_key : bg;
         int32_t gy = (int32_t)cell_top + (int32_t)ty - (int32_t)top;
         if (gy >= 0 && gy < (int32_t)dh) {
           long fy = ((long)(2 * gy + 1) * g.gh * 128) / (long)dh - 128;
@@ -292,14 +294,30 @@ static int16_t render_styled(TFT_eSPI* tft, uint8_t font, uint8_t size, uint8_t 
             if (fx > maxfx) fx = maxfx;
             uint8_t a = sample_alpha(s_raw, g.gw, g.gh, (int32_t)fx, (int32_t)fy);
             if (a) {
-              uint16_t c = blend565(color, bg, a);
               int32_t idx = xoff + (int32_t)tx;
-              if (idx >= 0 && idx < (int32_t)cell_w) s_row[idx] = c;
-              if (weight && idx + 1 >= 0 && idx + 1 < (int32_t)cell_w) s_row[idx + 1] = c;
+              if (idx >= 0 && idx < (int32_t)cell_w) {
+                if (transparent) {
+                  int16_t py = (int16_t)(cell_top + (int16_t)ty);
+                  uint8_t th = dither2x2[((py & 1) << 1) | ((cx + idx) & 1)];
+                  if (a > th) {
+                    s_row[idx] = color;
+                    if (weight && idx + 1 < (int32_t)cell_w) s_row[idx + 1] = color;
+                  }
+                } else {
+                  uint16_t c = blend565(color, bg, a);
+                  s_row[idx] = c;
+                  if (weight && idx + 1 < (int32_t)cell_w) s_row[idx + 1] = c;
+                }
+              }
             }
           }
         }
-        tft->pushImage(cx, (int16_t)(cell_top + (int16_t)ty), (int32_t)cell_w, 1, s_row);
+        if (transparent) {
+          tft->pushImage(cx, (int16_t)(cell_top + (int16_t)ty), (int32_t)cell_w, 1, s_row,
+                         row_key);
+        } else {
+          tft->pushImage(cx, (int16_t)(cell_top + (int16_t)ty), (int32_t)cell_w, 1, s_row);
+        }
       }
     }
     cx += (int16_t)adv;
@@ -318,6 +336,11 @@ int16_t vlw_text_width(uint8_t font, uint8_t size, uint8_t weight, const char* s
 int16_t vlw_draw_text(TFT_eSPI& tft, uint8_t font, uint8_t size, uint8_t weight, int16_t x,
                       int16_t y_top, const char* str, uint16_t color, uint16_t bg) {
   return render_styled(&tft, font, size, weight, x, y_top, str, color, bg, true);
+}
+
+int16_t vlw_draw_text_transparent(TFT_eSPI& tft, uint8_t font, uint8_t size, uint8_t weight,
+                                  int16_t x, int16_t y_top, const char* str, uint16_t color) {
+  return render_styled(&tft, font, size, weight, x, y_top, str, color, 0, true, true);
 }
 
 static int16_t date_dash_shift(uint8_t font, uint8_t size, uint8_t weight, const char* str) {

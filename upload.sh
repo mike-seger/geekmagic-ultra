@@ -19,9 +19,7 @@ ASSET_REL=(
   apps/common/js/vlw-viewer.js.gz
   apps/common/js/help.js.gz
   apps/common/js/app.js.gz
-  apps/common/js/apps-app.js.gz
   apps/common/tabs/device.html.gz
-  apps/common/tabs/apps.html.gz
   apps/weather/js/icon-viewer.js.gz
   apps/weather/js/style-app.js.gz
   apps/weather/tabs/style.html.gz
@@ -46,9 +44,7 @@ ASSET_DST=(
   /apps/common/js/vlw-viewer.js.gz
   /apps/common/js/help.js.gz
   /apps/common/js/app.js.gz
-  /apps/common/js/apps-app.js.gz
   /apps/common/tabs/device.html.gz
-  /apps/common/tabs/apps.html.gz
   /apps/weather/js/icon-viewer.js.gz
   /apps/weather/js/style-app.js.gz
   /apps/weather/tabs/style.html.gz
@@ -82,6 +78,8 @@ LEGACY_WEB_PATHS=(
   apps/weather/js/weather-app.js.gz
   apps/weather/tabs/weather.html.gz
   apps/weather/tabs/time.html.gz
+  apps/common/js/apps-app.js.gz
+  apps/common/tabs/apps.html.gz
 )
 
 usage() {

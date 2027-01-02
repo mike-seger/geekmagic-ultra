@@ -1,5 +1,8 @@
 <section>
 <div class="row">Brightness <input id="brt" type="range" min="0" max="100" oninput="onBrightnessInput(this.value)"> <span id="bv"></span></div>
+<div class="row">App mode <select id="appMode" onchange="saveApps()"><option value="0">Stay on one app</option><option value="1">Cycle between apps</option></select></div>
+<div class="row">Display app <select id="appChoice" onchange="saveApps()"><option value="0">Weather clock</option><option value="1">Finance</option></select></div>
+<div class="row">Cycle every <input id="appCycle" type="number" min="5" max="3600" onchange="saveApps()"> s</div>
 <div class="row"><label><input id="nen" type="checkbox"> Night dimming</label> from <select id="nstart"></select> to <select id="nend"></select> brightness <input id="nb2" type="number" min="0" max="100"></div>
 <div class="row"><label><input id="tzm" type="checkbox"> Manual UTC offset</label> <input id="tzo" type="number" step="0.25"> h</div>
 <div class="row">City: <b id="city">&mdash;</b></div>

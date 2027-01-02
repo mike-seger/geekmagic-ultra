@@ -89,13 +89,13 @@ static bool map_web_path(const String& path, char* out, size_t cap) {
     return snprintf(out, cap, "/apps/common%s", s) > 0 && strlen(s) + 12 < cap;
   }
   if (path == "/js/overlay.js" || path == "/js/vlw-viewer.js" || path == "/js/help.js" ||
-      path == "/js/app.js" || path == "/js/apps-app.js" || path == "/js/general-app.js") {
+      path == "/js/app.js" || path == "/js/general-app.js") {
     return snprintf(out, cap, "/apps/common%s", s) > 0 && strlen(s) + 12 < cap;
   }
   if (path == "/js/icon-viewer.js" || path == "/js/style-app.js" || path == "/js/data-app.js") {
     return snprintf(out, cap, "/apps/weather%s", s) > 0 && strlen(s) + 13 < cap;
   }
-  if (path == "/tabs/device.html" || path == "/tabs/apps.html" || path == "/tabs/general.html") {
+  if (path == "/tabs/device.html" || path == "/tabs/general.html") {
     return snprintf(out, cap, "/apps/common%s", s) > 0 && strlen(s) + 12 < cap;
   }
   if (path == "/tabs/style.html" || path == "/tabs/data.html") {
@@ -144,7 +144,8 @@ static void format_local_time(time_t utc, char* out, size_t cap) {
 
 static void fill_finance_colors_json(JsonObject o, const FinanceColors& c) {
   o["bg"] = c.bg;
-  o["panel"] = c.panel;
+  o["quotes_bg"] = c.quotes_bg;
+  o["chart_bg"] = c.chart_bg;
   o["border"] = c.border;
   o["badge"] = c.badge;
   o["badge_text"] = c.badge_text;
@@ -287,18 +288,25 @@ static void handle_finance_post() {
   int row_gap = server.hasArg("row_gap") ? server.arg("row_gap").toInt() : -1;
   FinanceColors colors = finance_colors();
   bool has_colors = false;
-  static const char* COLOR_KEYS[] = {"bg",     "panel", "border", "badge", "badge_text",
-                                     "symbol", "clock", "price",  "up",    "down",
-                                     "muted",  "grid",  "range"};
-  uint16_t* COLOR_FIELDS[] = {&colors.bg,     &colors.panel, &colors.border, &colors.badge,
-                              &colors.badge_text, &colors.symbol, &colors.clock, &colors.price,
-                              &colors.up,     &colors.down,  &colors.muted,  &colors.grid,
-                              &colors.range};
+  static const char* COLOR_KEYS[] = {"bg",       "quotes_bg", "chart_bg", "border",
+                                     "badge",    "badge_text", "symbol",   "clock",
+                                     "price",    "up",         "down",     "muted",
+                                     "grid",     "range"};
+  uint16_t* COLOR_FIELDS[] = {&colors.bg,     &colors.quotes_bg, &colors.chart_bg, &colors.border,
+                              &colors.badge,  &colors.badge_text, &colors.symbol,   &colors.clock,
+                              &colors.price,  &colors.up,         &colors.down,     &colors.muted,
+                              &colors.grid,   &colors.range};
   for (uint8_t i = 0; i < sizeof(COLOR_KEYS) / sizeof(COLOR_KEYS[0]); i++) {
     if (server.hasArg(COLOR_KEYS[i])) {
       *COLOR_FIELDS[i] = (uint16_t)strtoul(server.arg(COLOR_KEYS[i]).c_str(), nullptr, 10);
       has_colors = true;
     }
+  }
+  if (server.hasArg("panel")) {
+    uint16_t panel = (uint16_t)strtoul(server.arg("panel").c_str(), nullptr, 10);
+    if (!server.hasArg("quotes_bg")) colors.quotes_bg = panel;
+    if (!server.hasArg("chart_bg")) colors.chart_bg = panel;
+    has_colors = true;
   }
   if (server.hasArg("badge_auto")) {
     colors.badge_auto = server.arg("badge_auto").toInt() != 0;

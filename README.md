@@ -83,22 +83,23 @@ The build keeps the flash layout identical to the factory firmware so the stock 
   `data-api.binance.vision` endpoint; US stocks use Tencent plain-HTTP quote and daily
   kline endpoints (`qt.gtimg.cn`, `proxy.finance.qq.com`) to stay within the ESP8266
   heap/TLS budget. Settings live in `/config/finance/config.json` (including per-component
-  `colors` for background, card, border, badge, text, price, up/down change/chart, muted,
-  grid and range label, plus configurable `row_gap` px spaced between the four finance
+  `colors` for background, quotes/chart panel backgrounds, border, badge, text, price,
+  up/down change/chart, muted, grid and range label, plus configurable `row_gap` px spaced between the four finance
   rows); the dynamic price font shrinks to respect both width and the fixed row gaps.
-  Symbol changes use partial region redraws to avoid screen flicker.
+  The trend chart fills the lower card, with the range label overlaid transparently over
+  the chart line and grid. Symbol changes use partial region redraws to avoid screen flicker.
   The active display app is stored as `app` in `/alt.json`.
 - Reads the existing stock configuration on first boot: `config.json` (Wi-Fi),
   `lon.json` (latitude/longitude), `city.json` (city name / lookup fallback), `unit.json`
   (°C/°F), `brt.json` (brightness), `timebrt.json` (night dimming), `w_i.json` (weather
   interval). Its own overrides are saved to `/alt.json`.
 - Web configuration page (dark theme, mobile friendly) with three modes: **Core**
-  (General, Apps, Network, Files, Firmware, Info), **Weather** (Style, Data) and
+  (General, Network, Files, Firmware, Info), **Weather** (Style, Data) and
   **Finance** (Source, Style). Hosted from LittleFS as gzip-compressed
   `.gz` artifacts in the multi-app tree:
   - `/apps/common/`: `index.html.gz`, `css/app.css.gz`,
-    `js/{overlay,vlw-viewer,help,app,apps-app,general-app}.js.gz`,
-    `tabs/{device,apps,general}.html.gz`
+    `js/{overlay,vlw-viewer,help,app,general-app}.js.gz`,
+    `tabs/{device,general}.html.gz`
   - `/apps/weather/`: `js/{icon-viewer,style-app,data-app}.js.gz`,
     `tabs/{style,data}.html.gz`, `icons/alt_icons.bin`
   The firmware serves logical URLs (`/`, `/apps/common/...`, `/apps/weather/...`) with
@@ -112,11 +113,8 @@ The build keeps the flash layout identical to the factory firmware so the stock 
   section `?` buttons that open a formatted, auto-sized overlay at 50% viewport width; the
   global `?` opens the full help overlay. All `<select>` controls support ArrowUp/ArrowDown
   to select and apply the previous/next entry.
-  - Core / Apps: choose stay-on-one-app or cycle between Weather and Finance, starting
-    app and app cycle interval; changes apply immediately and app switches use region/band
-    redraws to avoid a blank-screen flash (`GET/POST /api/apps`);
+  - General (first Core tab): single merged panel with brightness at the top (applied immediately), then app mode, display app and cycle interval (applied immediately; app switches use region/band redraws to avoid a blank-screen flash, `GET/POST /api/apps`), then time/display settings (night dimming window, manual UTC offset) and weather location (city search with Open-Meteo geocoding, direct lat/lon entry), applied together with one Apply button;
   - Network: Wi-Fi SSID scan + password, save & restart, AP setup mode;
-  - General (first Core tab): single merged panel with time/display settings (brightness with immediate apply, night dimming window, manual UTC offset) and weather location (city search with Open-Meteo geocoding, direct lat/lon entry), applied together with one Apply button;
   - Finance: comma-separated crypto/stock symbol list (stock tickers or common names
     like Apple/Nvidia/Microsoft), symbol cycle or stay-on-one-symbol selection, cycle and
     refresh intervals, and per-component color configuration including background;
@@ -228,7 +226,7 @@ The build keeps the flash layout identical to the factory firmware so the stock 
   cycle mode and Finance symbol cycling/colors. It runs the live clock, Open-Meteo and
   Binance/Tencent live fetches (simulator live quotes refresh every 10 min by default,
   configurable) with sample fallbacks, brightness/night dimming,
-  Core General/Apps/Network/Files/Firmware/Info and Weather Style/Data and Finance Source/Style tabs, simulated AP/STA/OTA/recovery
+  Core General/Network/Files/Firmware/Info and Weather Style/Data and Finance Source/Style tabs, simulated AP/STA/OTA/recovery
   flows, baked theme selection by basename, and live per-element style editing. The Style
   tab can copy/download/load style JSON (pretty-printed in the same layout as the baked
   themes) and send it to a device's `/api/style/upload`. Open `simulator/index.html`
@@ -303,8 +301,8 @@ five offloaded custom `.vlw` fonts; the simulator bundles the same fonts.
   to `Alibaba20` on device/simulator. Digital7Mono lacks `°`, which also falls back, and
   its colon advance is scaled to `colon_width_scale` (0.3);
 - `apps/common/{index.html, css/app.css,
-  js/{overlay,vlw-viewer,help,app,apps-app,general-app}.js,
-  tabs/{device,apps,general}.html}.gz` — common gzip-compressed web shell/core artifacts
+  js/{overlay,vlw-viewer,help,app,general-app}.js,
+  tabs/{device,general}.html}.gz` — common gzip-compressed web shell/core artifacts
   including the General settings tab and logic;
 - `apps/weather/{js/{icon-viewer,style-app,data-app}.js, tabs/{style,data}.html}.gz` —
   clock/weather app-specific gzip-compressed web logic and Style/Data tab fragments;
@@ -437,8 +435,8 @@ Boot/core files stay in the root so emergency rollback is unchanged:
     common/
       index.html.gz
       css/app.css.gz
-      tabs/{device,apps,general}.html.gz
-      js/{overlay,vlw-viewer,help,app,apps-app,general-app}.js.gz
+      tabs/{device,general}.html.gz
+      js/{overlay,vlw-viewer,help,app,general-app}.js.gz
       fonts/{AutomateRegular,AutomateLight,AutomataRegular,AutomataLight,Digital7Mono}.vlw
     weather/
       icons/alt_icons.bin
@@ -475,7 +473,7 @@ src/webpage.h            generated compressed recovery fallback page (embedded; 
 src/assets/icons.h       generated icon data (simulator / offload generator input)
 src/assets/themes.h      generated baked-in theme JSON header
 assets/themes/           baked-in theme style JSON files (selected by basename)
-assets/web/               web UI sources: index.html, css/app.css, js/{overlay,vlw-viewer,icon-viewer,help,app,general-app,style-app,data-app,finance-app,apps-app}.js, tabs/{general,finance,finstyle,style,data,device,apps}.html, fallback.html
+assets/web/               web UI sources: index.html, css/app.css, js/{overlay,vlw-viewer,icon-viewer,help,app,general-app,style-app,data-app,finance-app}.js, tabs/{general,finance,finstyle,style,data,device}.html, fallback.html
 assets/stock/            stock icons + fonts (Automate/Automata/Digital7 sources) used by scripts/gen_assets.py
 scripts/font_convert.py  WOFF2/OTF/TTF → VLW conversion helpers
 scripts/gen_assets.py    asset conversion helpers + simulator icon header generator

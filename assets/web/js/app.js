@@ -18,15 +18,14 @@ function toast(msg,ms=5000){
   clearTimeout(toastTimer);
   toastTimer=setTimeout(()=>el.classList.remove('show'),ms);
 }
-const OFFLOADED_TABS=['general','finance','finstyle','style','data','apps','device'];
-const MODE_TABS={core:['general','apps','network','files','firmware','device'],weather:['style','data'],finance:['finance','finstyle']};
+const OFFLOADED_TABS=['general','finance','finstyle','style','data','device'];
+const MODE_TABS={core:['general','network','files','firmware','device'],weather:['style','data'],finance:['finance','finstyle']};
 const modeLast={core:'general',weather:'style',finance:'finance'};
 let currentMode='core';
 const APP_TAB_PATHS={
   general:'/apps/common/tabs/general.html',
   finance:'/apps/finance/tabs/finance.html',
   finstyle:'/apps/finance/tabs/style.html',
-  apps:'/apps/common/tabs/apps.html',
   style:'/apps/weather/tabs/style.html',
   data:'/apps/weather/tabs/data.html',
   device:'/apps/common/tabs/device.html'
@@ -126,7 +125,6 @@ async function loadTab(name){
       if(typeof initTimeControls==='function') initTimeControls();
       if(typeof populateGeneral==='function') populateGeneral(st);
     } else if((name==='finance'||name==='finstyle')&&typeof populateFinance==='function') populateFinance(st);
-    else if(name==='apps'&&typeof populateApps==='function') populateApps(st);
     else if(name==='style'&&typeof loadStyle==='function') await loadStyle();
     else if(name==='data'&&typeof populateData==='function') populateData(st);
     else if(name==='device'){ populateDevice(); showInfoSub(currentInfoSub||'device',{noUrl:true}); }
@@ -452,7 +450,6 @@ async function refresh(){
     if(typeof populateGeneral==='function') populateGeneral(st);
     if(typeof populateData==='function') populateData(st);
     if(typeof populateFinance==='function') populateFinance(st);
-    if(typeof populateApps==='function') populateApps(st);
     populateDevice();
     if(!$('ssid').value) $('ssid').value=st.ssid||'';
   }catch(e){ $('st').textContent='device not reachable'; }

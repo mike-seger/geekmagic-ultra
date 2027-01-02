@@ -1,5 +1,6 @@
 /* Core General settings UI logic (served from /apps/common/js/general-app.js). */
 let brtSaveTimer=null;
+let appsSaving=false, appsSavePending=false;
 
 function hours(sel,v){
   for(let h=0;h<24;h++){
@@ -18,6 +19,11 @@ function initTimeControls(){
 }
 function populateGeneral(data){
   const s=data||st;
+  if($('appMode')){
+    if(document.activeElement!==$('appMode')) $('appMode').value=String(s.app_mode??0);
+    if(document.activeElement!==$('appChoice')) $('appChoice').value=String(s.app??0);
+    if(document.activeElement!==$('appCycle')) $('appCycle').value=s.app_cycle_s??30;
+  }
   if($('city')){
     $('city').textContent=s.city||'not set';
     if(document.activeElement!==$('lat')) $('lat').value=s.lat;
@@ -44,6 +50,22 @@ function onBrightnessInput(v){
       else toast('Brightness: '+t);
     }catch(e){ toast('Brightness failed'); }
   },180);
+}
+async function saveApps(){
+  if(appsSaving){ appsSavePending=true; return; }
+  appsSaving=true;
+  try{
+    do{
+      appsSavePending=false;
+      const t=await post('/api/apps',{
+        mode:$('appMode').value,
+        app:$('appChoice').value,
+        cycle:$('appCycle').value
+      });
+      await refresh();
+      toast('Apps: '+t);
+    }while(appsSavePending);
+  }finally{ appsSaving=false; }
 }
 async function search(){
   const q=$('q').value.trim();
