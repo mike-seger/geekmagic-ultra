@@ -112,7 +112,9 @@
       const content = child ? child.getBoundingClientRect().height : body.scrollHeight;
       const titleH = bar.getBoundingClientRect().height;
       const maxH = Math.max(120, vh() - 16);
-      const target = clamp(Math.ceil(titleH + content + pad + 2), 120, maxH);
+      // Leave a small tolerance for border/subpixel rounding and collapsed
+      // child margins so auto-sized help overlays do not show a scrollbar.
+      const target = clamp(Math.ceil(titleH + content + pad) + 12, 120, maxH);
       win.style.height = target + 'px';
       const top = parseFloat(win.style.top) || 0;
       win.style.top = clamp(top, 0, Math.max(0, vh() - target)) + 'px';

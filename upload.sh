@@ -23,12 +23,15 @@ ASSET_REL=(
   apps/common/tabs/device.html.gz
   apps/common/tabs/apps.html.gz
   apps/weather/js/icon-viewer.js.gz
-  apps/weather/js/weather-app.js.gz
-  apps/weather/tabs/weather.html.gz
-  apps/weather/tabs/time.html.gz
+  apps/weather/js/style-app.js.gz
   apps/weather/tabs/style.html.gz
+  apps/weather/js/data-app.js.gz
+  apps/weather/tabs/data.html.gz
+  apps/common/js/general-app.js.gz
+  apps/common/tabs/general.html.gz
   apps/finance/js/finance-app.js.gz
   apps/finance/tabs/finance.html.gz
+  apps/finance/tabs/style.html.gz
 )
 ASSET_DST=(
   /apps/weather/icons/alt_icons.bin
@@ -47,12 +50,15 @@ ASSET_DST=(
   /apps/common/tabs/device.html.gz
   /apps/common/tabs/apps.html.gz
   /apps/weather/js/icon-viewer.js.gz
-  /apps/weather/js/weather-app.js.gz
-  /apps/weather/tabs/weather.html.gz
-  /apps/weather/tabs/time.html.gz
+  /apps/weather/js/style-app.js.gz
   /apps/weather/tabs/style.html.gz
+  /apps/weather/js/data-app.js.gz
+  /apps/weather/tabs/data.html.gz
+  /apps/common/js/general-app.js.gz
+  /apps/common/tabs/general.html.gz
   /apps/finance/js/finance-app.js.gz
   /apps/finance/tabs/finance.html.gz
+  /apps/finance/tabs/style.html.gz
 )
 LEGACY_NAMES=(
   alt_icons.bin
@@ -73,6 +79,9 @@ LEGACY_WEB_PATHS=(
   fonts
   apps/weather/fonts
   apps/weather/style.json
+  apps/weather/js/weather-app.js.gz
+  apps/weather/tabs/weather.html.gz
+  apps/weather/tabs/time.html.gz
 )
 
 usage() {

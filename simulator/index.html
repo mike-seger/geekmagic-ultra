@@ -31,19 +31,41 @@
       <button class="modebtn" data-mode="finance" onclick="showMode('finance')">Finance</button>
     </nav>
     <nav class="tabs" role="tablist">
-      <button class="tabbtn hidden" data-tab="network" onclick="showTab('network')">Network</button>
+      <button class="tabbtn hidden" data-tab="general" onclick="showTab('general')">General</button>
       <button class="tabbtn hidden" data-tab="apps" onclick="showTab('apps')">Apps</button>
+      <button class="tabbtn hidden" data-tab="network" onclick="showTab('network')">Network</button>
       <button class="tabbtn hidden" data-tab="files" onclick="showTab('files')">Files</button>
       <button class="tabbtn hidden" data-tab="firmware" onclick="showTab('firmware')">Firmware</button>
       <button class="tabbtn hidden" data-tab="device" onclick="showTab('device')">Info</button>
-      <button class="tabbtn hidden" data-tab="weather" onclick="showTab('weather')">Weather</button>
-      <button class="tabbtn hidden" data-tab="time" onclick="showTab('time')">Time</button>
       <button class="tabbtn hidden" data-tab="style" onclick="showTab('style')">Style</button>
-      <button class="tabbtn hidden" data-tab="finance" onclick="showTab('finance')">Finance</button>
+      <button class="tabbtn hidden" data-tab="data" onclick="showTab('data')">Data</button>
+      <button class="tabbtn hidden" data-tab="finance" onclick="showTab('finance')">Source</button>
+      <button class="tabbtn hidden" data-tab="finstyle" onclick="showTab('finstyle')">Style</button>
     </nav>
 
+    <div id="tab-general" class="tabpanel">
+      <section>
+        <div class="row">Simulated local time: <b id="simTime">—</b></div>
+        <div class="row">Brightness <input id="brt" type="range" min="0" max="100" oninput="onTimeInput()"> <span id="bv"></span></div>
+        <div class="row"><label><input id="nen" type="checkbox" onchange="onTimeInput()"> Night dimming</label>
+          from <select id="nstart"></select> to <select id="nend"></select>
+          brightness <input id="nb2" type="number" min="0" max="100"></div>
+        <div class="row"><label><input id="tzm" type="checkbox" onchange="onTimeInput()"> Manual UTC offset</label>
+          <input id="tzo" type="number" step="0.25"> h</div>
+        <div class="row">City: <b id="cityLabel">—</b> &nbsp; source: <span id="weatherSource">—</span></div>
+        <div class="row"><input id="q" placeholder="Search city, e.g. Zürich" size="22"> <button onclick="searchCity()">Search</button></div>
+        <div id="results"></div>
+        <div class="row">Lat <input id="lat" type="number" step="0.0001"> Lon <input id="lon" type="number" step="0.0001"></div>
+        <div class="row"><button onclick="applySimSettings()">Apply</button></div>
+        <div class="row"><button class="alt" onclick="fetchWeather()">Fetch live weather</button>
+          <button class="alt" onclick="useSampleWeather()">Use sample</button></div>
+        <div id="weatherMsg" class="note"></div>
+        <div class="note">The display dims like the device backlight at night. Brightness changes apply immediately. Manual UTC offset overrides the weather API timezone offset. The NOW cell shows today's high/low with the current temperature in its top-right corner.</div>
+      </section>
+    </div>
+
     <div id="tab-network" class="tabpanel">
-      <section><h2>Network / Wi-Fi</h2>
+      <section>
         <div class="row">Current: <b id="netState">—</b></div>
         <div class="row">SSID <input id="ssid" size="20"> <button class="alt" onclick="scanWifi()">Scan</button></div>
         <div id="aps"></div>
@@ -54,22 +76,8 @@
       </section>
     </div>
 
-    <div id="tab-weather" class="tabpanel">
-      <section><h2>Weather</h2>
-        <div class="row">City: <b id="cityLabel">—</b> &nbsp; source: <span id="weatherSource">—</span></div>
-        <div class="row"><input id="q" placeholder="Search city, e.g. Zürich" size="22"> <button onclick="searchCity()">Search</button></div>
-        <div id="results"></div>
-        <div class="row">Lat <input id="lat" type="number" step="0.0001"> Lon <input id="lon" type="number" step="0.0001"></div>
-        <div class="row">Units <select id="unit"><option value="0">°C</option><option value="1">°F</option></select>
-          Refresh <input id="refresh" type="number" min="5" max="240"> min</div>
-        <div class="row"><button onclick="fetchWeather()">Fetch live weather</button>
-          <button class="alt" onclick="useSampleWeather()">Use sample</button></div>
-        <div id="weatherMsg" class="note"></div>
-      </section>
-    </div>
-
     <div id="tab-apps" class="tabpanel">
-      <section><h2>Apps</h2>
+      <section>
         <div class="row">App mode <select id="simAppMode" onchange="onAppsInput()">
           <option value="0">Stay on one app</option><option value="1">Cycle between apps</option></select></div>
         <div class="row">Display app <select id="simAppChoice" onchange="onAppsInput()">
@@ -80,35 +88,35 @@
     </div>
 
     <div id="tab-finance" class="tabpanel">
-      <section><h2>Finance</h2>
-        <div class="row">Symbols <input id="simFinSymbols" size="34" onchange="onFinanceInput()"></div>
-        <div class="row">Symbol display <select id="simFinStay" onchange="onFinanceInput()"></select></div>
+      <section>
+        <div class="row"><span class="grouplabel">Symbols</span>
+          <div class="finlist-wrap">
+            <div id="simFinSymbolList" class="finlist" role="listbox" aria-label="Finance symbols"></div>
+            <div class="finlist-add">
+              <input id="simFinSymbolInput" size="18" placeholder="Add symbol (e.g. AAPL)" onkeydown="if(event.key==='Enter'){event.preventDefault();addSimFinSymbol();}">
+              <button type="button" onclick="addSimFinSymbol()">Add</button>
+            </div>
+          </div>
+        </div>
+        <div class="row">Symbol display <select id="simFinStay" onchange="onSimFinStayChange()"></select></div>
         <div class="row">Cycle every <input id="simFinCycle" type="number" min="3" max="60" onchange="onFinanceInput()"> s
-          &middot; Refresh every <input id="simFinRefresh" type="number" min="1" max="60" onchange="onFinanceInput()"> min
-          &middot; Row gap <input id="simFinRowGap" type="number" min="0" max="10" onchange="onFinanceInput()"> px</div>
-        <div id="simFinColorRows"></div>
-        <div class="row"><button class="alt" onclick="resetFinColors()">Reset colors</button>
-          <button class="alt" onclick="fetchFinanceLive()">Fetch live quotes</button>
+          &middot; Refresh every <input id="simFinRefresh" type="number" min="1" max="60" onchange="onFinanceInput()"> min</div>
+        <div class="row"><button class="alt" onclick="fetchFinanceLive()">Fetch live quotes</button>
           <span id="finMsg" class="note"></span></div>
         <div class="note">Changes apply immediately to the simulated Finance screen. Crypto/stock symbols and aliases match the device. Live quotes use the same Binance/Tencent endpoints when browser CORS allows (refresh every 10 min by default, configurable above); sample quotes are used otherwise. Row gap fixes the pixel spacing between the header, price, percentage and absolute-change rows; the price font shrinks to fit the width and the lower percentage/absolute rows scale proportionally to keep bottom padding constant.</div>
       </section>
     </div>
 
-    <div id="tab-time" class="tabpanel">
-      <section><h2>Time &amp; display</h2>
-        <div class="row">Simulated local time: <b id="simTime">—</b></div>
-        <div class="row">Brightness <input id="brt" type="range" min="0" max="100" oninput="onTimeInput()"> <span id="bv"></span></div>
-        <div class="row"><label><input id="nen" type="checkbox" onchange="onTimeInput()"> Night dimming</label>
-          from <select id="nstart"></select> to <select id="nend"></select>
-          brightness <input id="nb2" type="number" min="0" max="100"></div>
-        <div class="row"><label><input id="tzm" type="checkbox" onchange="onTimeInput()"> Manual UTC offset</label>
-          <input id="tzo" type="number" step="0.25"> h</div>
-        <div class="note">The display dims like the device backlight at night. Manual UTC offset overrides the weather API timezone offset. The NOW cell shows today's high/low with the current temperature in its top-right corner.</div>
+    <div id="tab-finstyle" class="tabpanel">
+      <section>
+        <div class="row">Row gap <input id="simFinRowGap" type="number" min="0" max="10" onchange="onFinanceInput()"> px</div>
+        <div id="simFinColorRows"></div>
+        <div class="row"><button class="alt" onclick="resetFinColors()">Reset colors</button></div>
       </section>
     </div>
 
     <div id="tab-style" class="tabpanel">
-      <section><h2>Style</h2>
+      <section>
         <div class="row">Theme <select id="themeSel" onchange="applyTheme()"></select></div>
         <div id="styleRows"></div>
         <div class="row"><button class="alt" onclick="resetStyle()">Reset defaults</button>
@@ -123,23 +131,30 @@
       </section>
     </div>
 
+    <div id="tab-data" class="tabpanel">
+      <section>
+        <div class="row">Units <select id="unit"><option value="0">°C</option><option value="1">°F</option></select></div>
+        <div class="row">Refresh <input id="refresh" type="number" min="5" max="240"> min</div>
+        <div class="row"><button onclick="applySimSettings()">Apply</button></div>
+        <div class="note">Units and refresh interval apply to simulated Open-Meteo weather requests. City search and latitude/longitude are on Core → General. Changes apply immediately.</div>
+      </section>
+    </div>
+
     <div id="tab-firmware" class="tabpanel">
-      <section><h2>Firmware update (simulated)</h2>
-        <div class="row"><input id="fw" type="file" accept=".bin"></div>
-        <div class="row"><button onclick="simulateUpload()">Upload firmware</button></div>
-        <progress id="prg" max="100" value="0"></progress>
+      <section>
+        <div class="row fwrow"><input id="fw" class="filein" type="file" accept=".bin" onchange="showPicked(this)">
+          <label for="fw" class="pickbtn">Choose file</label><span id="fwName" class="fname" hidden></span>
+          <button onclick="simulateUpload()">Apply</button></div>
         <div id="fwMsg" class="note"></div>
         <div class="note">Checks the combined eboot+app headers at 0x0 and 0x1000 and the 532,480-byte stock V9.0.55 staging limit, then simulates a reboot.</div>
-      </section>
-      <section><h2>Device</h2>
-        <div class="row"><button class="alt" onclick="rebootDevice()">Reboot</button>
-          <button class="alt" onclick="enterApMode()">AP setup mode</button></div>
+        <div class="row"><button class="alt" onclick="rebootDevice()">Reboot</button></div>
+        <div class="row"><button class="alt" onclick="enterApMode()">AP setup mode</button></div>
         <div class="note">Three power cycles within 60 seconds enter recovery mode (AP/web only, display skipped).</div>
       </section>
     </div>
 
     <div id="tab-files" class="tabpanel">
-      <section><h2>LittleFS files</h2>
+      <section>
         <div class="note">Simulated LittleFS layout preview. The real device Files tab supports browsing, viewing, upload/download, rename/delete and full-FS restore.</div>
         <div class="tablewrap"><table class="styletable"><thead><tr><th>Name</th><th>Size</th></tr></thead><tbody id="simFilesList"></tbody></table></div>
       </section>

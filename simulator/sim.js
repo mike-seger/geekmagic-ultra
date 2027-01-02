@@ -127,6 +127,25 @@
     lines.push('}');
     return lines.join('\n');
   }
+  let toastTimer = null;
+  function toast(msg, ms = 5000) {
+    if (msg === undefined || msg === null || msg === '') return;
+    let el = document.getElementById('toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'toast';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      document.body.appendChild(el);
+    }
+    el.textContent = String(msg);
+    el.classList.remove('show');
+    void el.offsetWidth;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+  }
+
   function $(id) { return document.getElementById(id); }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
@@ -846,10 +865,10 @@
     ensureFinanceQuotes();
     const list = state.finance.symbols.slice();
     if (!list.length) {
-      if ($('finMsg')) $('finMsg').textContent = 'No symbols configured';
+      toast('No symbols configured');
       return;
     }
-    if ($('finMsg')) $('finMsg').textContent = 'Fetching live quotes…';
+    toast('Fetching live quotes…');
     const results = await Promise.all(list.map(async sym => {
       try { return [sym, await fetchFinanceQuoteLive(sym)]; }
       catch (e) { return [sym, null]; }
@@ -860,7 +879,7 @@
     }
     state.finance.source = ok === 0 ? 'sample' : (ok === list.length ? 'live' : 'mixed');
     state.finance.lastRefresh = Date.now();
-    if ($('finMsg')) $('finMsg').textContent = ok ? `Live quotes: ${ok}/${list.length}` : 'Live fetch unavailable; sample quotes kept';
+    toast(ok ? `Live quotes: ${ok}/${list.length}` : 'Live fetch unavailable; sample quotes kept');
     renderAll();
   }
 
@@ -1074,16 +1093,31 @@
   }
 
   const SIM_MODE_TABS = {
-    core: ['network', 'apps', 'files', 'firmware', 'device'],
-    weather: ['weather', 'time', 'style'],
-    finance: ['finance'],
+    core: ['general', 'apps', 'network', 'files', 'firmware', 'device'],
+    weather: ['style', 'data'],
+    finance: ['finance', 'finstyle'],
   };
-  const simModeLast = { core: 'network', weather: 'weather', finance: 'finance' };
+  const simModeLast = { core: 'general', weather: 'style', finance: 'finance' };
   let simMode = 'core';
   let simInfoSub = 'device';
 
+  function simTabSlug(mode, tab) {
+    if (mode === 'finance') {
+      if (tab === 'finance') return 'source';
+      if (tab === 'finstyle') return 'style';
+    }
+    return tab;
+  }
+  function simTabFromSlug(mode, slug) {
+    if (mode === 'finance') {
+      if (slug === 'source' || slug === 'finance') return 'finance';
+      if (slug === 'style') return 'finstyle';
+    }
+    return slug;
+  }
+
   function updateSimUrl(mode, tab, sub) {
-    let hash = '#' + mode + '/' + tab;
+    let hash = '#' + mode + '/' + simTabSlug(mode, tab);
     if (mode === 'core' && tab === 'device' && sub) hash += '/' + sub;
     if (location.hash !== hash) {
       try { history.replaceState(null, '', hash); }
@@ -1095,7 +1129,8 @@
     const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
     const mode = parts[0];
     if (!SIM_MODE_TABS[mode]) return null;
-    const tab = (parts[1] && SIM_MODE_TABS[mode].includes(parts[1])) ? parts[1] : null;
+    const slugTab = parts[1] ? simTabFromSlug(mode, parts[1]) : null;
+    const tab = (slugTab && SIM_MODE_TABS[mode].includes(slugTab)) ? slugTab : null;
     let sub = null;
     if (mode === 'core' && tab === 'device' && ['device', 'ntp', 'weather'].includes(parts[2])) sub = parts[2];
     return { mode, tab, sub };
@@ -1248,7 +1283,7 @@
     localStorage.setItem(LS_THEME, name);
     buildStyleControls();
     buildThemeOptions();
-    $('styleMsg').textContent = 'Theme applied: ' + name;
+    toast('Theme applied: ' + name);
     renderAll();
   }
 
@@ -1330,7 +1365,7 @@
     localStorage.setItem(LS_STYLE, JSON.stringify(state.style));
     if (state.theme) localStorage.setItem(LS_THEME, state.theme);
     else localStorage.removeItem(LS_THEME);
-    $('styleMsg').textContent = 'Defaults restored';
+    toast('Defaults restored');
     renderAll();
   }
 
@@ -1338,9 +1373,9 @@
     const text = styleJsonText(state.style);
     try {
       await navigator.clipboard.writeText(text);
-      $('styleMsg').textContent = 'Style JSON copied';
+      toast('Style JSON copied');
     } catch (e) {
-      $('styleMsg').textContent = text;
+      toast(text);
     }
   }
 
@@ -1353,12 +1388,12 @@
     a.click();
     a.remove();
     URL.revokeObjectURL(a.href);
-    $('styleMsg').textContent = 'Style JSON downloaded';
+    toast('Style JSON downloaded');
   }
 
   async function loadStyleFile() {
     const f = $('st_file').files[0];
-    if (!f) { $('styleMsg').textContent = 'Choose a style .json first'; return; }
+    if (!f) { toast('Choose a style .json first'); return; }
     try {
       const data = JSON.parse(await f.text());
       state.style = normalizeStyle(data);
@@ -1367,10 +1402,10 @@
       localStorage.removeItem(LS_THEME);
       buildStyleControls();
       buildThemeOptions();
-      $('styleMsg').textContent = 'Style loaded from ' + f.name;
+      toast('Style loaded from ' + f.name);
       renderAll();
     } catch (e) {
-      $('styleMsg').textContent = 'Invalid style JSON';
+      toast('Invalid style JSON');
     }
   }
 
@@ -1382,9 +1417,9 @@
     fd.append('style', new Blob([styleJsonText(state.style)], { type: 'application/json' }), 'smalltv-style.json');
     try {
       await fetch(host + '/api/style/upload', { method: 'POST', body: fd, mode: 'no-cors' });
-      $('styleMsg').textContent = 'Style upload sent to ' + host + ' (response hidden cross-origin)';
+      toast('Style upload sent to ' + host + ' (response hidden cross-origin)');
     } catch (e) {
-      $('styleMsg').textContent = 'Style upload failed: ' + e.message;
+      toast('Style upload failed: ' + e.message);
     }
   }
 
@@ -1431,6 +1466,12 @@
     readSettingsFromInputs();
     $('bv').textContent = state.settings.brt;
     renderAll();
+  }
+
+  function applySimSettings() {
+    readSettingsFromInputs();
+    renderAll();
+    toast('Applied: OK');
   }
 
   function saveSettings() {
@@ -1485,10 +1526,10 @@
     readSettingsFromInputs();
     const lat = state.settings.lat, lon = state.settings.lon;
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-      $('weatherMsg').textContent = 'Enter valid latitude and longitude';
+      toast('Enter valid latitude and longitude');
       return;
     }
-    $('weatherMsg').textContent = 'Fetching Open-Meteo…';
+    toast('Fetching Open-Meteo…');
     try {
       const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
         `&current=temperature_2m,weather_code,is_day` +
@@ -1517,11 +1558,11 @@
       };
       state.weatherSource = 'Open-Meteo';
       $('weatherSource').textContent = state.weatherSource;
-      $('weatherMsg').textContent = `Updated ${new Date().toLocaleTimeString()}`;
+      toast(`Updated ${new Date().toLocaleTimeString()}`);
       saveSettings();
       renderAll();
     } catch (e) {
-      $('weatherMsg').textContent = 'Fetch failed: ' + e.message + ' (sample data kept)';
+      toast('Fetch failed: ' + e.message + ' (sample data kept)');
     }
   }
 
@@ -1529,7 +1570,7 @@
     state.weather = sampleWeather();
     state.weatherSource = 'sample';
     $('weatherSource').textContent = state.weatherSource;
-    $('weatherMsg').textContent = 'Using built-in sample weather';
+    toast('Using built-in sample weather');
     renderAll();
   }
 
@@ -1606,34 +1647,36 @@
     }, 700);
   }
 
+  function showPicked(inp) {
+    const span = $(inp.id + 'Name');
+    if (!span) return;
+    const fs = inp.files;
+    const empty = !fs || !fs.length;
+    span.textContent = empty ? '' : (fs.length === 1 ? fs[0].name : fs.length + ' files selected');
+    span.hidden = empty;
+  }
+
   function simulateUpload() {
     const f = $('fw').files[0];
-    if (!f) { $('fwMsg').textContent = 'Choose a .bin file first'; return; }
+    if (!f) { toast('Choose a .bin file first'); return; }
     const reader = new FileReader();
     reader.onload = () => {
       const buf = new Uint8Array(reader.result);
-      $('prg').value = 0;
       if (buf.length > 532480) {
-        $('fwMsg').textContent = `Update failed: Not Enough Space (${buf.length} bytes > 532480)`;
+        toast(`Update failed: Not Enough Space (${buf.length} bytes > 532480)`);
         return;
       }
       if (buf.length <= 0x1000 || buf[0] !== 0xE9 || buf[0x1000] !== 0xE9) {
-        $('fwMsg').textContent = 'Update failed: rejected (not a combined eboot+app image)';
+        toast('Update failed: rejected (not a combined eboot+app image)');
         return;
       }
-      $('fwMsg').textContent = `Uploading ${f.name} (${Math.round(f.size / 1024)} KB)…`;
-      let p = 0;
-      const iv = setInterval(() => {
-        p += 12;
-        $('prg').value = Math.min(100, p);
-        if (p >= 100) {
-          clearInterval(iv);
-          $('fwMsg').textContent = `Update OK (${buf.length} bytes), rebooting...`;
-          rebootDevice();
-        }
-      }, 90);
+      toast(`Uploading ${f.name} (${Math.round(f.size / 1024)} KB)…`);
+      setTimeout(() => {
+        toast('Firmware uploaded');
+        rebootDevice();
+      }, 900);
     };
-    reader.onerror = () => { $('fwMsg').textContent = 'Read failed'; };
+    reader.onerror = () => { toast('Read failed'); };
     reader.readAsArrayBuffer(f);
   }
 
@@ -1656,6 +1699,8 @@
       ['/apps/weather/icons/alt_icons.bin', 29024],
       ['/apps/common/index.html.gz', 1400], ['/apps/common/css/app.css.gz', 2387],
       ['/apps/common/js/app.js.gz', 6655], ['/apps/common/js/help.js.gz', 3771],
+      ['/apps/weather/tabs/style.html.gz', 311], ['/apps/weather/tabs/data.html.gz', 190],
+      ['/apps/weather/js/style-app.js.gz', 2445], ['/apps/weather/js/data-app.js.gz', 360],
       ['/apps/finance/js/finance-app.js.gz', 1755],
       ...FONT_ORDER.filter(n => fontSizes[n]).map(n => [`/apps/common/fonts/${n}.vlw`, fontSizes[n]]),
     ];
@@ -1735,9 +1780,56 @@
     wrap.innerHTML = `<div class="tablewrap"><table class="styletable"><thead><tr><th>Component</th><th>Color</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
 
+  function renderSimFinSymbols() {
+    const list = $('simFinSymbolList');
+    if (!list) return;
+    const syms = state.finance.symbols;
+    list.innerHTML = syms.map((sym, i) =>
+      `<div class="finitem" role="option"><span>${escHtml(sym)}</span>` +
+      `<button type="button" class="finitem-del" onclick="removeSimFinSymbol(${i})" title="Delete ${escHtml(sym)}" aria-label="Delete ${escHtml(sym)}">&times;</button></div>`
+    ).join('');
+  }
+
+  function addSimFinSymbol() {
+    const inp = $('simFinSymbolInput');
+    if (!inp) return;
+    const sym = canonicalSymbol(inp.value);
+    inp.value = '';
+    if (!sym) return;
+    const f = state.finance;
+    if (f.symbols.includes(sym)) { toast(sym + ' is already in the list'); return; }
+    if (f.symbols.length >= 8) { toast('Maximum 8 symbols'); return; }
+    f.symbols.push(sym);
+    ensureFinanceQuotes();
+    persistFinance();
+    syncFinanceControls();
+    renderAll();
+  }
+
+  function removeSimFinSymbol(index) {
+    const f = state.finance;
+    if (index < 0 || index >= f.symbols.length) return;
+    const selected = (f.stay >= 0 && f.stay < f.symbols.length) ? f.symbols[f.stay] : null;
+    const removed = f.symbols[index];
+    f.symbols.splice(index, 1);
+    if (!f.symbols.length) {
+      f.stay = -1;
+      f.current = 0;
+      persistFinance();
+      syncFinanceControls();
+      renderAll();
+      return;
+    }
+    f.stay = (selected && selected !== removed) ? f.symbols.indexOf(selected) : -1;
+    if (f.current >= f.symbols.length) f.current = 0;
+    persistFinance();
+    syncFinanceControls();
+    renderAll();
+  }
+
   function syncFinanceControls() {
-    if (!$('simFinSymbols')) return;
-    $('simFinSymbols').value = state.finance.symbols.join(', ');
+    if (!$('simFinSymbolList')) return;
+    renderSimFinSymbols();
     $('simFinCycle').value = state.finance.cycle_s;
     $('simFinRefresh').value = state.finance.refresh_min;
     $('simFinRowGap').value = state.finance.row_gap;
@@ -1745,10 +1837,14 @@
     buildSimFinColors();
   }
 
-  function onFinanceInput() {
+  function onSimFinStayChange() {
+    const sel = $('simFinStay');
+    const label = (sel && sel.selectedIndex >= 0) ? sel.options[sel.selectedIndex].text.trim() : 'Symbol display';
+    onFinanceInput(label + ': OK');
+  }
+
+  function onFinanceInput(okMsg) {
     const f = state.finance;
-    const syms = parseFinSymbols($('simFinSymbols').value);
-    if (syms.length) f.symbols = syms;
     f.stay = parseInt($('simFinStay').value, 10);
     if (!Number.isFinite(f.stay) || f.stay < 0 || f.stay >= f.symbols.length) f.stay = -1;
     f.cycle_s = clamp(parseInt($('simFinCycle').value, 10) || 8, 3, 60);
@@ -1760,6 +1856,7 @@
     persistFinance();
     syncFinanceControls();
     renderAll();
+    if (okMsg) toast(okMsg);
   }
 
   function onFinanceColorInput() {
@@ -1833,9 +1930,9 @@
   // Inline HTML handlers resolve against window.
   Object.assign(window, {
     showTab, showMode, showInfoSub, scanWifi, saveWifi, enterApMode, searchCity, fetchWeather, useSampleWeather,
-    onTimeInput, resetStyle, applyTheme, copyStyleJson, downloadStyle, loadStyleFile, uploadStyleToDevice,
-    simulateUpload, rebootDevice, onAppsInput, onFinanceInput, onFinanceColorInput, resetFinColors,
-    fetchFinanceLive,
+    onTimeInput, applySimSettings, resetStyle, applyTheme, copyStyleJson, downloadStyle, loadStyleFile, uploadStyleToDevice,
+    showPicked, simulateUpload, rebootDevice, onAppsInput, onFinanceInput, onFinanceColorInput, resetFinColors,
+    fetchFinanceLive, addSimFinSymbol, removeSimFinSymbol, onSimFinStayChange,
   });
 
   function init() {

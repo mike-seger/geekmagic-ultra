@@ -14,10 +14,12 @@ Outputs to dist/offload/:
   - apps/common/tabs/device.html.gz        : Device/status tab fragment
   - apps/common/tabs/apps.html.gz          : Core Apps tab fragment
   - apps/weather/js/icon-viewer.js.gz      : AIC1 alt_icons.bin viewer
-  - apps/weather/js/weather-app.js.gz      : clock/weather web UI logic
-  - apps/weather/tabs/weather.html.gz      : Weather tab fragment
-  - apps/weather/tabs/time.html.gz         : Time tab fragment
-  - apps/weather/tabs/style.html.gz        : Style tab fragment
+  - apps/common/js/general-app.js.gz       : Core General UI logic
+  - apps/common/tabs/general.html.gz       : Core General tab fragment
+  - apps/weather/js/style-app.js.gz        : Weather Style tab UI logic
+  - apps/weather/tabs/style.html.gz        : Weather Style tab fragment
+  - apps/weather/js/data-app.js.gz         : Weather Data tab UI logic
+  - apps/weather/tabs/data.html.gz         : Weather Data tab fragment
   - apps/finance/js/finance-app.js.gz      : finance web UI logic
   - apps/finance/tabs/finance.html.gz      : Finance tab fragment
 
@@ -51,12 +53,15 @@ WEB_FILES = [
     ("js/apps-app.js", "apps/common/js/apps-app.js"),
     ("tabs/apps.html", "apps/common/tabs/apps.html"),
     ("js/icon-viewer.js", "apps/weather/js/icon-viewer.js"),
-    ("js/weather-app.js", "apps/weather/js/weather-app.js"),
-    ("tabs/weather.html", "apps/weather/tabs/weather.html"),
-    ("tabs/time.html", "apps/weather/tabs/time.html"),
+    ("js/general-app.js", "apps/common/js/general-app.js"),
+    ("tabs/general.html", "apps/common/tabs/general.html"),
+    ("js/style-app.js", "apps/weather/js/style-app.js"),
     ("tabs/style.html", "apps/weather/tabs/style.html"),
+    ("js/data-app.js", "apps/weather/js/data-app.js"),
+    ("tabs/data.html", "apps/weather/tabs/data.html"),
     ("js/finance-app.js", "apps/finance/js/finance-app.js"),
     ("tabs/finance.html", "apps/finance/tabs/finance.html"),
+    ("tabs/finstyle.html", "apps/finance/tabs/style.html"),
 ]
 OLD_OUTPUT_DIRS = ["icons", "fonts", "css", "js", "tabs"]
 OLD_OUTPUT_FILES = ["index.html", "index.html.gz", "index.html.gt"]
@@ -104,6 +109,11 @@ def main():
     for rel in OLD_OUTPUT_DIRS:
         shutil.rmtree(OUT / rel, ignore_errors=True)
     shutil.rmtree(OUT / "apps" / "weather" / "fonts", ignore_errors=True)
+    for rel in ["apps/weather/js/weather-app.js.gz", "apps/weather/tabs/weather.html.gz",
+                "apps/weather/tabs/time.html.gz"]:
+        old = OUT / rel
+        if old.exists():
+            old.unlink()
     for rel in OLD_OUTPUT_FILES:
         old_dst = OUT / rel
         if old_dst.exists():

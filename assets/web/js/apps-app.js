@@ -19,7 +19,7 @@ async function saveApps(){
         cycle:$('appCycle').value
       });
       await refresh();
-      $('st').textContent='Apps: '+t;
+      toast('Apps: '+t);
     }while(appsSavePending);
   }finally{ appsSaving=false; }
 }

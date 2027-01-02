@@ -89,16 +89,16 @@ static bool map_web_path(const String& path, char* out, size_t cap) {
     return snprintf(out, cap, "/apps/common%s", s) > 0 && strlen(s) + 12 < cap;
   }
   if (path == "/js/overlay.js" || path == "/js/vlw-viewer.js" || path == "/js/help.js" ||
-      path == "/js/app.js") {
+      path == "/js/app.js" || path == "/js/apps-app.js" || path == "/js/general-app.js") {
     return snprintf(out, cap, "/apps/common%s", s) > 0 && strlen(s) + 12 < cap;
   }
-  if (path == "/js/icon-viewer.js" || path == "/js/weather-app.js") {
+  if (path == "/js/icon-viewer.js" || path == "/js/style-app.js" || path == "/js/data-app.js") {
     return snprintf(out, cap, "/apps/weather%s", s) > 0 && strlen(s) + 13 < cap;
   }
-  if (path == "/tabs/device.html") {
-    return snprintf(out, cap, "/apps/common/tabs/device.html") < (int)cap;
+  if (path == "/tabs/device.html" || path == "/tabs/apps.html" || path == "/tabs/general.html") {
+    return snprintf(out, cap, "/apps/common%s", s) > 0 && strlen(s) + 12 < cap;
   }
-  if (path == "/tabs/weather.html" || path == "/tabs/time.html" || path == "/tabs/style.html") {
+  if (path == "/tabs/style.html" || path == "/tabs/data.html") {
     return snprintf(out, cap, "/apps/weather%s", s) > 0 && strlen(s) + 13 < cap;
   }
   return false;

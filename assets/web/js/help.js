@@ -5,7 +5,7 @@
   const SECTIONS = [
     {
       title: 'Core modes and apps',
-      html: '<p>The configuration page has three modes: <b>Core</b>, <b>Weather</b> and <b>Finance</b>. Each mode shows only its own tabs. Core contains Network, Apps, Files, Firmware and Info; Weather contains Weather, Time and Style; Finance contains Finance.</p>' +
+      html: '<p>The configuration page has three modes: <b>Core</b>, <b>Weather</b> and <b>Finance</b>. Each mode shows only its own tabs. Core contains General, Apps, Network, Files, Firmware and Info; Weather contains Style and Data; Finance contains Source and Style.</p>' +
         '<p>The Core <b>Apps</b> tab chooses whether the display stays on one app or cycles between Weather and Finance at the configured interval. The Finance tab configures symbols, symbol cycling/refresh intervals and whether to stay on a specific symbol.</p>',
     },
     {
@@ -15,13 +15,13 @@
     },
     {
       title: 'Weather',
-      html: '<p>Weather comes from Open-Meteo over plain HTTP (no API key). City search resolves the display name and coordinates; you can also enter latitude/longitude directly.</p>' +
-        '<p>The refresh interval controls how often the current condition and the three forecast days are fetched.</p>',
+      html: '<p>Weather comes from Open-Meteo over plain HTTP (no API key). City search and latitude/longitude on <b>Core → General</b> set the display location.</p>' +
+        '<p>The <b>Weather → Data</b> tab selects temperature units (°C/°F) and the refresh interval that controls how often the current condition and the three forecast days are fetched.</p>',
     },
     {
       title: 'Finance',
-      html: '<p>The <b>Finance</b> tab configures the optional finance app and the active display app. Add a comma-separated list of crypto or US stock symbols (up to 8). Crypto plain symbols such as <code>BTC</code> become <code>BTCUSDT</code>; full pairs like <code>ETHUSDT</code> also work. Stock tickers such as <code>AAPL</code>, <code>NVDA</code>, <code>MSFT</code> are detected automatically; common names like Apple, Nvidia and Microsoft are mapped to tickers. The display shows price, percentage/absolute change and a trend chart (24 h hourly for crypto, 24-day daily for stocks).</p>' +
-        '<p>The Finance tab also configures colors for every component (background, card, border, badge, text, price, up/down change and chart, muted, grid, range label); they are stored under <code>colors</code> in <code>/config/finance/config.json</code>. Selectors and color changes apply immediately. Symbol cycling uses partial redraws so the screen no longer flashes. Web assets are loaded from <code>/apps/finance/</code>. Crypto data comes from the plain-HTTP Binance endpoint <code>data-api.binance.vision</code>; US stocks use Tencent plain-HTTP quote and daily kline endpoints (<code>qt.gtimg.cn</code>, <code>proxy.finance.qq.com</code>).</p>',
+      html: '<p>The Finance → <b>Source</b> tab configures the optional finance app and the active display app. Add crypto or US stock symbols (up to 8) with the list editor. Crypto plain symbols such as <code>BTC</code> become <code>BTCUSDT</code>; full pairs like <code>ETHUSDT</code> also work. Stock tickers such as <code>AAPL</code>, <code>NVDA</code>, <code>MSFT</code> are detected automatically; common names like Apple, Nvidia and Microsoft are mapped to tickers. The display shows price, percentage/absolute change and a trend chart (24 h hourly for crypto, 24-day daily for stocks).</p>' +
+        '<p>The Finance → <b>Style</b> tab configures colors for every component (background, card, border, badge, text, price, up/down change and chart, muted, grid, range label); they are stored under <code>colors</code> in <code>/config/finance/config.json</code>. Selectors and color changes apply immediately. Symbol cycling uses partial redraws so the screen no longer flashes. Web assets are loaded from <code>/apps/finance/</code>. Crypto data comes from the plain-HTTP Binance endpoint <code>data-api.binance.vision</code>; US stocks use Tencent plain-HTTP quote and daily kline endpoints (<code>qt.gtimg.cn</code>, <code>proxy.finance.qq.com</code>).</p>',
     },
     {
       title: 'Time & display',
@@ -31,7 +31,7 @@
     {
       title: 'Info',
       html: '<p>The <b>Info</b> tab uses sub-tabs for <b>Device</b>, <b>NTP time sync</b> and <b>Weather service</b>. Device shows IP address, Wi-Fi RSSI, free heap, current time, firmware version and uptime; NTP shows the adaptive sync interval, drift, skew correction and sync count; Weather service shows last query, duration, HTTP result, endpoint, parameters, timeouts and data age.</p>' +
-        '<p>The Weather, Time, Style and Info tabs are loaded on demand from LittleFS (<code>/apps/weather/tabs/</code> and <code>/apps/common/tabs/</code>), keeping the initial page small.</p>',
+        '<p>The General, Style, Data and Info tabs are loaded on demand from LittleFS (<code>/apps/common/tabs/</code> and <code>/apps/weather/tabs/</code>), keeping the initial page small.</p>',
     },
     {
       title: 'Style',
@@ -50,12 +50,17 @@
     },
     {
       title: 'Firmware & recovery',
-      html: '<p>OTA accepts a combined eboot+app <code>.bin</code> and validates the image headers and available staging space. The Firmware tab shows the running image size and the maximum next image size.</p>' +
-        '<p>If the hosted web UI files are missing, the firmware embeds a compact recovery page with OTA upload and full-FS restore. Three short power cycles within a minute force AP setup mode.</p>',
+      html: '<p>The Upload accepts a combined eboot+app <code>.bin</code> and validates the image headers and available staging space. The Firmware tab shows the running image size and the maximum next image size.</p>' +
+        '<p>If the hosted web UI files are missing, the firmware embeds a compact recovery page with the Upload and full-FS restore. Three short power cycles within a minute force AP setup mode.</p>',
     },
   ];
 
   const TOPICS = {
+    general: {
+      title: 'General help',
+      html: '<p>Brightness changes apply immediately while dragging. Night dimming switches between the main brightness and the configured night brightness using local time; a manual UTC offset overrides the API timezone offset.</p>' +
+        '<p>Time is synchronised from NTP, falling back to the weather server HTTP <code>Date</code> header when NTP is blocked. The NTP interval adapts from 5 minutes up to 1280 minutes based on measured drift, with a small software skew correction between syncs.</p>',
+    },
     apps: {
       title: 'Apps help',
       html: '<p>The Apps tab chooses how the display chooses between the two apps.</p>' +
@@ -71,17 +76,34 @@
         '<ul>' +
         '<li><b>Crypto:</b> plain symbols get <code>USDT</code> appended (<code>BTC</code> → <code>BTCUSDT</code>); full pairs like <code>ETHUSDT</code> also work.</li>' +
         '<li><b>Stocks:</b> tickers such as <code>AAPL</code>, <code>NVDA</code>, <code>MSFT</code> are detected automatically and use US quotes with a 24-day daily trend chart. Common names are mapped: Apple→AAPL, Nvidia→NVDA, Microsoft→MSFT, Tesla→TSLA, Amazon→AMZN, Alphabet/Google→GOOGL, Meta→META.</li>' +
-        '<li><b>Symbol display:</b> cycle through the list or stay on one selected symbol; <b>Cycle every</b> and <b>Refresh every</b> control timing. <b>Row gap</b> sets the fixed pixel spacing between the header, price, percentage and absolute-change rows. The dynamic price font shrinks to fit the width, and the percentage/absolute rows scale proportionally to keep the bottom padding constant.</li>' +
+        '<li><b>Symbol display:</b> cycle through the list or stay on one selected symbol; <b>Cycle every</b> and <b>Refresh every</b> control timing.</li>' +
         '</ul>' +
-        '<p>Component colors are stored under <code>colors</code> in <code>/config/finance/config.json</code>. With <b>Auto per symbol</b> checked, the badge uses the per-symbol palette and automatic contrast text; uncheck it to use the configured Badge and Badge text colors.</p>' +
+        '<p>The Finance → <b>Style</b> tab contains the <b>Row gap</b> setting (fixed pixel spacing between header, price, percentage and absolute rows; the price font shrinks to fit width and lower rows scale proportionally) and all component colors, stored under <code>colors</code> in <code>/config/finance/config.json</code>. With <b>Auto per symbol</b> checked, the badge uses the per-symbol palette and automatic contrast text; uncheck it to use the configured Badge and Badge text colors.</p>' +
         '<p>Selectors and color pickers apply immediately; the Save button remains for explicit re-apply.</p>',
     },
   };
 
+  const SECTION_FOR_TOPIC = { network: 1, weather: 2, time: 4, device: 5, style: 6, files: 7, firmware: 8 };
+  let activeTopicWin = null, activeTopicKey = null;
+  let activeHelpWin = null;
+
+  function closeActiveTopic() {
+    if (activeTopicWin) { activeTopicWin.close(); activeTopicWin = null; }
+    activeTopicKey = null;
+  }
+
   function openHelp() {
+    if (activeHelpWin && activeHelpWin.isOpen()) {
+      activeHelpWin.close();
+      activeHelpWin = null;
+      return;
+    }
+    closeActiveTopic();
     const width = Math.max(300, Math.round(window.innerWidth * 0.5));
     const height = Math.max(220, Math.min(560, Math.round(window.innerHeight * 0.6)));
-    const win = global.Overlay.open({ title: 'Help', width, height });
+    let win;
+    win = global.Overlay.open({ title: 'Help', width, height, onClose: () => { if (activeHelpWin === win) activeHelpWin = null; } });
+    activeHelpWin = win;
     const root = document.createElement('div');
     root.className = 'help';
     const intro = document.createElement('p');
@@ -99,13 +121,25 @@
   }
 
   function openTopic(key) {
-    const t = TOPICS[key];
-    if (!t) return;
+    const topic = TOPICS[key] ||
+      (SECTION_FOR_TOPIC[key] !== undefined ? SECTIONS[SECTION_FOR_TOPIC[key]] : null);
+    if (!topic) return;
+    if (activeTopicWin && activeTopicWin.isOpen() && activeTopicKey === key) {
+      closeActiveTopic();
+      return;
+    }
+    closeActiveTopic();
     const width = Math.max(300, Math.round(window.innerWidth * 0.5));
-    const win = global.Overlay.open({ title: t.title, width, height: 200 });
+    let win;
+    win = global.Overlay.open({
+      title: topic.title, width, height: 200,
+      onClose: () => { if (activeTopicWin === win) { activeTopicWin = null; activeTopicKey = null; } },
+    });
+    activeTopicWin = win;
+    activeTopicKey = key;
     const root = document.createElement('div');
     root.className = 'help help-topic';
-    root.innerHTML = t.html;
+    root.innerHTML = topic.html;
     win.body.appendChild(root);
     if (win.fitHeight) win.fitHeight();
   }

@@ -1,70 +1,4 @@
-/* Clock & weather app UI logic (served from /apps/weather/js/weather-app.js). */
-function hours(sel,v){ for(let h=0;h<24;h++){ let o=document.createElement('option'); o.value=h; o.textContent=String(h).padStart(2,'0')+':00'; sel.appendChild(o);} sel.value=v; }
-function initTimeControls(){
-  const s=$('nstart'), e=$('nend'); if(!s||!e) return;
-  if(!s.options.length) hours(s,22);
-  if(!e.options.length) hours(e,7);
-}
-function populateWeather(data){
-  if(!$('city')) return;
-  const s=data||st;
-  $('city').textContent=s.city||'not set';
-  $('lat').value=s.lat; $('lon').value=s.lon; $('unit').value=s.unit; $('refresh').value=s.refresh;
-}
-function populateTime(data){
-  if(!$('brt')) return;
-  const s=data||st;
-  $('brt').value=s.brt; $('bv').textContent=s.brt;
-  $('nen').checked=!!s.nen; $('nstart').value=s.nstart; $('nend').value=s.nend; $('nb2').value=s.nb2;
-  $('tzm').checked=!!s.tzm; $('tzo').value=s.tzo;
-}
-function populateDeviceWeather(data){
-  if(!$('dvWxAt')) return;
-  const s=data||st;
-  $('dvWxAt').textContent=s.weather_attempted?s.weather_at:'never';
-  $('dvWxDur').textContent=s.weather_ms!==undefined?s.weather_ms+' ms':'—';
-  let res='—';
-  if(s.weather_attempted) res=(s.weather_ok?'OK':'Failed')+(s.weather_http?' · HTTP '+s.weather_http:' · no HTTP response');
-  $('dvWxRes').textContent=res;
-  $('dvWxSvc').textContent=s.weather_host?String(s.weather_scheme||'http').toUpperCase()+' · '+s.weather_host+':'+s.weather_port:'—';
-  $('dvWxPath').textContent=s.weather_path||'—';
-  if(s.lat!==undefined&&s.lon!==undefined){
-    $('dvWxParams').textContent='latitude='+Number(s.lat).toFixed(4)+', longitude='+Number(s.lon).toFixed(4)+
-      ' · current=temperature_2m,weather_code,is_day · daily=weather_code,temperature_2m_max,temperature_2m_min · forecast_days=4 · timezone=auto';
-  }else{ $('dvWxParams').textContent='—'; }
-  $('dvWxTimeout').textContent=s.weather_connect_timeout_ms!==undefined?('connect '+s.weather_connect_timeout_ms+' ms · HTTP '+s.weather_timeout_ms+' ms'):'—';
-  $('dvWxRefresh').textContent=s.refresh!==undefined?s.refresh+' min':'—';
-  $('dvWxAge').textContent=s.weather_valid?fmtAge(s.weather_age_s):'no data';
-  $('dvWxCounts').textContent=s.weather_requests!==undefined?(s.weather_requests+' requests · '+s.weather_ok_count+' ok · '+s.weather_failures+' failed'):'—';
-}
-
-async function search(){
-  const q=$('q').value.trim(); if(!q) return;
-  $('results').textContent='Searching…';
-  try{
-    const r=await fetch('/api/search?q='+encodeURIComponent(q)); const a=await r.json();
-    if(!a.length){ $('results').textContent='No match'; return; }
-    $('results').innerHTML='';
-    a.forEach(x=>{
-      const d=document.createElement('div'); d.className='res';
-      d.textContent=x.name+(x.admin1?', '+x.admin1:'')+(x.country?', '+x.country:'')+'  ['+x.lat.toFixed(2)+', '+x.lon.toFixed(2)+']';
-      d.onclick=()=>{ $('lat').value=x.lat; $('lon').value=x.lon; $('q').value='';
-        $('city').textContent=x.name+(x.country?', '+x.country:'');
-        window._city=x.name+(x.country?', '+x.country:''); $('results').innerHTML=''; };
-      $('results').appendChild(d);
-    });
-  }catch(e){ $('results').textContent='Search failed'; }
-}
-async function saveWeather(){
-  const t=await post('/api/config',{lat:$('lat').value,lon:$('lon').value,city:window._city||'',unit:$('unit').value,refresh:$('refresh').value});
-  window._city='';
-  await refresh(); $('st').textContent='Saved: '+t;
-}
-async function saveTime(){
-  const t=await post('/api/config',{brt:$('brt').value,nen:$('nen').checked?1:0,nstart:$('nstart').value,nend:$('nend').value,nb2:$('nb2').value,tzm:$('tzm').checked?1:0,tzo:$('tzo').value});
-  await refresh(); $('st').textContent='Saved: '+t;
-}
-
+/* Weather Style tab UI logic (served from /apps/weather/js/style-app.js). */
 const STYLE_DEFS=[['clock','Clock',20,58,true],['seconds','Seconds',10,58,false],['date','Date',8,20,false],['date_day','Date Weekday',8,20,false],['day','Weekday',8,20,false],['high','High',8,16,false],['low','Low',8,16,false],['curtemp','Current',8,16,false]];
 const STYLE_DEFAULT={clock:{f:0,s:58,w:0,c:0xFFFF},seconds:{f:0,s:24,w:0,c:0x8EDF},date:{f:0,s:20,w:0,c:0x3FED},date_day:{f:6,s:20,w:0,c:0x3FED},day:{f:6,s:20,w:0,c:0x3FED},high:{f:0,s:13,w:0,c:0xF527},low:{f:0,s:13,w:0,c:0x8EDF},curtemp:{f:0,s:13,w:0,c:0xFFFF},accent:0xF527,border:0x130E,bg:0,cur_icon:42,fc_icon:64,bottom_margin:2};
 let stStyle=STYLE_DEFAULT;
@@ -100,9 +34,9 @@ async function applyTheme(){
   try{
     const r=await fetch('/api/theme?name='+encodeURIComponent(name),{method:'POST'});
     const t=await r.text();
-    $('st').textContent=(r.ok?'Theme applied: ':'Theme failed: ')+t;
+    toast((r.ok?'Theme applied: ':'Theme failed: ')+t);
     if(r.ok) await loadStyle();
-  }catch(e){ $('st').textContent='Theme failed'; }
+  }catch(e){ toast('Theme failed'); }
 }
 async function loadStyle(){
   if(!$('styleRows')) return;
@@ -143,7 +77,7 @@ function styleJsonText(d){
 async function saveStyle(){
   const d=readStyleForm();
   const r=await fetch('/api/style',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
-  $('st').textContent='Style applied: '+await r.text();
+  toast('Style applied: '+await r.text());
   if(r.ok) await loadStyle();
 }
 function downloadStyle(){
@@ -154,26 +88,26 @@ function downloadStyle(){
     a.download='smalltv-style.json';
     document.body.appendChild(a); a.click(); a.remove();
     URL.revokeObjectURL(a.href);
-    $('st').textContent='Style JSON downloaded';
-  }catch(e){ $('st').textContent='Style download failed'; }
+    toast('Style JSON downloaded');
+  }catch(e){ toast('Style download failed'); }
 }
 async function resetStyle(){
   try{
     const r=await fetch('/api/style/defaults'); const d=await r.json();
-    stStyle=d; buildStyleRows(d.fonts||STYLE_FONTS, d.font_ids||STYLE_FONT_IDS); $('st').textContent='Baked-in defaults loaded; press Apply Style';
+    stStyle=d; buildStyleRows(d.fonts||STYLE_FONTS, d.font_ids||STYLE_FONT_IDS); toast('Baked-in defaults loaded; press Apply Style');
   }catch(e){
-    stStyle=JSON.parse(JSON.stringify(STYLE_DEFAULT)); buildStyleRows(STYLE_FONTS, STYLE_FONT_IDS); $('st').textContent='Defaults loaded; press Apply Style';
+    stStyle=JSON.parse(JSON.stringify(STYLE_DEFAULT)); buildStyleRows(STYLE_FONTS, STYLE_FONT_IDS); toast('Defaults loaded; press Apply Style');
   }
 }
 async function uploadStyle(){
-  const f=$('st_file').files[0]; if(!f){ $('st').textContent='Choose a style .json first'; return; }
+  const f=$('st_file').files[0]; if(!f){ toast('Choose a style .json first'); return; }
   const fd=new FormData(); fd.append('style', f, f.name);
   try{
     const r=await fetch('/api/style/upload',{method:'POST',body:fd});
     const t=await r.text();
-    $('st').textContent='Style upload: '+t;
+    toast('Style upload: '+t);
     if(r.ok) await loadStyle();
-  }catch(e){ $('st').textContent='Style upload failed'; }
+  }catch(e){ toast('Style upload failed'); }
 }
 const STYLE_FONTS=['Alibaba20','apps','AutomateRegular','AutomateLight','AutomataRegular','AutomataLight','Digital7Mono'];
 const STYLE_FONT_IDS=[5,6,7,8,9,10,11];

@@ -1,21 +1,54 @@
 var $=id=>document.getElementById(id);
 var st={};
-const OFFLOADED_TABS=['weather','finance','time','style','apps','device'];
-const MODE_TABS={core:['network','apps','files','firmware','device'],weather:['weather','time','style'],finance:['finance']};
-const modeLast={core:'network',weather:'weather',finance:'finance'};
+let toastTimer=null;
+function toast(msg,ms=5000){
+  if(msg===undefined||msg===null||msg==='') return;
+  let el=document.getElementById('toast');
+  if(!el){
+    el=document.createElement('div');
+    el.id='toast';
+    el.setAttribute('role','status');
+    el.setAttribute('aria-live','polite');
+    document.body.appendChild(el);
+  }
+  el.textContent=String(msg);
+  el.classList.remove('show');
+  void el.offsetWidth;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.classList.remove('show'),ms);
+}
+const OFFLOADED_TABS=['general','finance','finstyle','style','data','apps','device'];
+const MODE_TABS={core:['general','apps','network','files','firmware','device'],weather:['style','data'],finance:['finance','finstyle']};
+const modeLast={core:'general',weather:'style',finance:'finance'};
 let currentMode='core';
 const APP_TAB_PATHS={
-  weather:'/apps/weather/tabs/weather.html',
+  general:'/apps/common/tabs/general.html',
   finance:'/apps/finance/tabs/finance.html',
+  finstyle:'/apps/finance/tabs/style.html',
   apps:'/apps/common/tabs/apps.html',
-  time:'/apps/weather/tabs/time.html',
   style:'/apps/weather/tabs/style.html',
+  data:'/apps/weather/tabs/data.html',
   device:'/apps/common/tabs/device.html'
 };
 const tabLoaded={};
 let currentInfoSub='device';
+function tabSlug(mode, tab){
+  if(mode==='finance'){
+    if(tab==='finance') return 'source';
+    if(tab==='finstyle') return 'style';
+  }
+  return tab;
+}
+function tabFromSlug(mode, slug){
+  if(mode==='finance'){
+    if(slug==='source'||slug==='finance') return 'finance';
+    if(slug==='style') return 'finstyle';
+  }
+  return slug;
+}
 function updateUrl(mode, tab, sub){
-  let hash='#'+mode+'/'+tab;
+  let hash='#'+mode+'/'+tabSlug(mode,tab);
   if(mode==='core' && tab==='device' && sub) hash+='/'+sub;
   if(location.hash!==hash){
     try{ history.replaceState(null,'',hash); }
@@ -26,7 +59,8 @@ function parseLocation(){
   const parts=location.hash.replace(/^#\/?/,'').split('/').filter(Boolean);
   const mode=parts[0];
   if(!MODE_TABS[mode]) return null;
-  const tab=(parts[1]&&MODE_TABS[mode].includes(parts[1]))?parts[1]:null;
+  const slugTab=parts[1]?tabFromSlug(mode,parts[1]):null;
+  const tab=(slugTab&&MODE_TABS[mode].includes(slugTab))?slugTab:null;
   let sub=null;
   if(mode==='core'&&tab==='device'&&['device','ntp','weather'].includes(parts[2])) sub=parts[2];
   return {mode,tab,sub};
@@ -38,6 +72,16 @@ function showMode(mode, tab, sub){
   document.querySelectorAll('.tabbtn').forEach(b=>b.classList.toggle('hidden', !MODE_TABS[mode].includes(b.dataset.tab)));
   const target=(tab&&MODE_TABS[mode].includes(tab))?tab:(modeLast[mode]||MODE_TABS[mode][0]);
   showTab(target,{sub});
+}
+let mainHelpBtnRef=null;
+function placeMainHelpButton(name){
+  const panel=$('tab-'+name);
+  const hb=mainHelpBtnRef||(mainHelpBtnRef=$('mainHelpBtn'));
+  if(!panel || !hb) return;
+  panel.appendChild(hb);
+  hb.hidden=false;
+  const helpKey=(name==='finstyle')?'finance':(name==='data'?'weather':name);
+  hb.onclick=()=>Help.topic(helpKey);
 }
 function showTab(name, opts){
   if(MODE_TABS[currentMode]&&!MODE_TABS[currentMode].includes(name)) return;
@@ -51,6 +95,7 @@ function showTab(name, opts){
     if(tabLoaded.device) showInfoSub(sub,{noUrl:true});
   }
   if(!(opts&&opts.noUrl)) updateUrl(currentMode,name,sub);
+  placeMainHelpButton(name);
   if(name==='files' && !fsLoaded) fsLoad('/');
   if(OFFLOADED_TABS.includes(name)) loadTab(name);
 }
@@ -77,17 +122,17 @@ async function loadTab(name){
     if(!r.ok) throw new Error('HTTP '+r.status);
     el.innerHTML=await r.text();
     tabLoaded[name]=true;
-    if(name==='weather'&&typeof populateWeather==='function') populateWeather(st);
-    else if(name==='finance'&&typeof populateFinance==='function') populateFinance(st);
-    else if(name==='apps'&&typeof populateApps==='function') populateApps(st);
-    else if(name==='time'){
+    if(name==='general'){
       if(typeof initTimeControls==='function') initTimeControls();
-      if(typeof populateTime==='function') populateTime(st);
-    } else if(name==='style'&&typeof loadStyle==='function') await loadStyle();
+      if(typeof populateGeneral==='function') populateGeneral(st);
+    } else if((name==='finance'||name==='finstyle')&&typeof populateFinance==='function') populateFinance(st);
+    else if(name==='apps'&&typeof populateApps==='function') populateApps(st);
+    else if(name==='style'&&typeof loadStyle==='function') await loadStyle();
+    else if(name==='data'&&typeof populateData==='function') populateData(st);
     else if(name==='device'){ populateDevice(); showInfoSub(currentInfoSub||'device',{noUrl:true}); }
   }catch(e){
     el.innerHTML='<section><div class="note">Failed to load '+esc(APP_TAB_PATHS[name]||('/apps/common/tabs/'+name+'.html'))+': '+esc(e.message||e)+'</div></section>';
-  }finally{ delete el.dataset.loading; }
+  }finally{ delete el.dataset.loading; placeMainHelpButton(name); }
 }
 let fsPath='/',fsEntries=[],fsLocked=false,fsLoaded=false;
 function esc(s){return String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');}
@@ -132,7 +177,7 @@ async function fsLoad(p){
     }
     $('fsList').innerHTML=rows?'<table class="styletable"><thead><tr><th>Name</th><th>Size</th><th>Actions</th></tr></thead><tbody>'+rows+'</tbody></table>':'<div class="note">Empty folder</div>';
     $('fsUp').disabled=fsLocked; $('fsUpBtn').disabled=fsLocked; $('fsMk').disabled=fsLocked;
-  }catch(e){ $('fsMsg').textContent='Load failed: '+(e.message||e); }
+  }catch(e){ toast('Load failed: '+(e.message||e)); }
 }
 let viewerWin = null;
 function viewerOverlay(p){
@@ -237,8 +282,8 @@ async function fsPost(url,data){
     const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(data)});
     const t=await r.text();
     if(r.ok) await fsLoad(fsPath);
-    $('fsMsg').textContent=(r.ok?'':'Error: ')+t;
-  }catch(e){ $('fsMsg').textContent='Request failed: '+e.message; }
+    toast((r.ok?'':'Error: ')+t);
+  }catch(e){ toast('Request failed: '+e.message); }
 }
 function fsMkdir(){ const p=prompt('New folder path:',fsJoin(fsPath,'NewFolder')); if(p) fsPost('/api/files',{op:'mkdir',path:p}); }
 function fsRename(p){ const to=prompt('Move/rename to:',p); if(to&&to!==p) fsPost('/api/files',{op:'rename',from:p,to}); }
@@ -284,26 +329,26 @@ async function fsExtractTar(file){
   return 'Extracted '+files+' files'+(dirs?', '+dirs+' folders':'')+(skipped?', skipped '+skipped+' protected':'')+(errs.length?'; errors: '+errs.slice(0,3).join(', '):'');
 }
 async function fsRestoreArchive(){
-  const f=$('fsRestore').files[0]; if(!f){ $('fsMsg').textContent='Choose a .tar or .tgz archive first'; return; }
+  const f=$('fsRestore').files[0]; if(!f){ toast('Choose a .tar or .tgz archive first'); return; }
   if(!confirm('Replace the ENTIRE LittleFS with '+f.name+'?\nAll current files and settings will be deleted.')) return;
   let blob=f, name=f.name;
   try{
     if(/\.(tgz|tar\.gz)$/i.test(f.name)){
       if(typeof DecompressionStream==='undefined') throw new Error('browser cannot decompress .tgz; extract to .tar first');
-      $('fsMsg').textContent='Decompressing '+f.name+'...';
+      toast('Decompressing '+f.name+'...');
       blob=await new Response(f.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
       name=f.name.replace(/\.(tgz|tar\.gz)$/i,'.tar');
     }
-    $('fsMsg').textContent='Uploading and replacing LittleFS...';
+    toast('Uploading and replacing LittleFS...');
     const fd=new FormData(); fd.append('archive', blob, name);
     const r=await fetch('/api/files/restore?confirm=replace',{method:'POST',body:fd});
     const t=await r.text();
-    $('fsMsg').textContent=(r.ok?'':'Restore failed: ')+t;
+    toast((r.ok?'':'Restore failed: ')+t);
     await fsLoad('/');
-  }catch(e){ $('fsMsg').textContent='Restore failed: '+(e.message||e); }
+  }catch(e){ toast('Restore failed: '+(e.message||e)); }
 }
 async function fsUpload(){
-  const files=$('fsUp').files; if(!files.length){ $('fsMsg').textContent='Choose file(s) first'; return; }
+  const files=$('fsUp').files; if(!files.length){ toast('Choose file(s) first'); return; }
   let msg='';
   for(const f of files){
     if(f.name.toLowerCase().endsWith('.tar')){
@@ -330,7 +375,7 @@ async function fsUpload(){
   }
   $('fsUp').value=''; showPicked($('fsUp'));
   await fsLoad(fsPath);
-  $('fsMsg').textContent=msg.trim()||'Done';
+  toast(msg.trim()||'Done');
 }
 $('fsCrumbs').onclick=ev=>{ const t=ev.target.closest('[data-open]'); if(t){ ev.preventDefault(); fsLoad(t.dataset.open); } };
 $('fsList').onclick=ev=>{
@@ -370,7 +415,27 @@ function populateDevice(){
   $('dvSyncDrift').textContent=st.sync_drift_ms!==undefined?st.sync_drift_ms+' ms':'—';
   $('dvSyncSkew').textContent=st.sync_skew_ppm!==undefined?Number(st.sync_skew_ppm).toFixed(2)+' ppm':'—';
   $('dvSyncCount').textContent=st.syncs!==undefined?st.syncs:'—';
-  if(typeof populateDeviceWeather==='function') populateDeviceWeather(st);
+  populateDeviceWeather(st);
+}
+
+function populateDeviceWeather(data){
+  if(!$('dvWxAt')) return;
+  const s=data||st;
+  $('dvWxAt').textContent=s.weather_attempted?s.weather_at:'never';
+  $('dvWxDur').textContent=s.weather_ms!==undefined?s.weather_ms+' ms':'—';
+  let res='—';
+  if(s.weather_attempted) res=(s.weather_ok?'OK':'Failed')+(s.weather_http?' · HTTP '+s.weather_http:' · no HTTP response');
+  $('dvWxRes').textContent=res;
+  $('dvWxSvc').textContent=s.weather_host?String(s.weather_scheme||'http').toUpperCase()+' · '+s.weather_host+':'+s.weather_port:'—';
+  $('dvWxPath').textContent=s.weather_path||'—';
+  if(s.lat!==undefined&&s.lon!==undefined){
+    $('dvWxParams').textContent='latitude='+Number(s.lat).toFixed(4)+', longitude='+Number(s.lon).toFixed(4)+
+      ' · current=temperature_2m,weather_code,is_day · daily=weather_code,temperature_2m_max,temperature_2m_min · forecast_days=4 · timezone=auto';
+  }else{ $('dvWxParams').textContent='—'; }
+  $('dvWxTimeout').textContent=s.weather_connect_timeout_ms!==undefined?('connect '+s.weather_connect_timeout_ms+' ms · HTTP '+s.weather_timeout_ms+' ms'):'—';
+  $('dvWxRefresh').textContent=s.refresh!==undefined?s.refresh+' min':'—';
+  $('dvWxAge').textContent=s.weather_valid?fmtAge(s.weather_age_s):'no data';
+  $('dvWxCounts').textContent=s.weather_requests!==undefined?(s.weather_requests+' requests · '+s.weather_ok_count+' ok · '+s.weather_failures+' failed'):'—';
 }
 async function refresh(){
   try{
@@ -384,10 +449,10 @@ async function refresh(){
     if($('fwSize')&&st.fw_size!==undefined) $('fwSize').textContent=`Running image: ${fmt(st.fw_size)} (${st.fw_size.toLocaleString()} B) · Max next OTA image: ${fmt(st.fw_max)} (${st.fw_max.toLocaleString()} B)`;
     $('banner').style.display=st.ap?'block':'none';
     $('banner').textContent='Setup mode: join the Wi-Fi "'+st.ap_ssid+'" and open http://192.168.4.1/';
-    if(typeof populateWeather==='function') populateWeather(st);
+    if(typeof populateGeneral==='function') populateGeneral(st);
+    if(typeof populateData==='function') populateData(st);
     if(typeof populateFinance==='function') populateFinance(st);
     if(typeof populateApps==='function') populateApps(st);
-    if(typeof populateTime==='function') populateTime(st);
     populateDevice();
     if(!$('ssid').value) $('ssid').value=st.ssid||'';
   }catch(e){ $('st').textContent='device not reachable'; }
@@ -410,18 +475,21 @@ async function scan(){
 async function saveWifi(){
   if(!confirm('Save Wi-Fi and restart?')) return;
   const t=await post('/api/wifi',{ssid:$('ssid').value,pass:$('pass').value});
-  $('st').textContent=t; setTimeout(refresh, 6000);
+  toast(t); setTimeout(refresh, 6000);
 }
-async function apMode(){ if(!confirm('Restart into Wi-Fi setup mode (AP)?')) return; await post('/api/apmode'); $('st').textContent='Restarting in AP mode...'; }
-async function reboot(){ if(!confirm('Reboot?')) return; await post('/api/reboot'); $('st').textContent='Rebooting...'; }
+async function apMode(){ if(!confirm('Restart into Wi-Fi setup mode (AP)?')) return; await post('/api/apmode'); toast('Restarting in AP mode...'); }
+async function reboot(){ if(!confirm('Reboot?')) return; await post('/api/reboot'); toast('Rebooting...'); }
 function upload(){
-  const f=$('fw').files[0]; if(!f){ $('msg').textContent='Choose a .bin file first'; return; }
+  const f=$('fw').files[0]; if(!f){ toast('Choose a .bin file first'); return; }
   const fd=new FormData(); fd.append('firmware', f, f.name);
   const x=new XMLHttpRequest(); x.open('POST','/update');
-  x.upload.onprogress=e=>{ if(e.lengthComputable) $('prg').value=Math.round(e.loaded*100/e.total); };
-  x.onload=()=>{ $('prg').value=100; $('msg').textContent=x.responseText; };
-  x.onerror=()=>{ $('msg').textContent='Upload failed'; };
-  $('msg').textContent='Uploading '+f.name+' ('+Math.round(f.size/1024)+' KB)...';
+  x.onload=()=>{
+    const t=x.responseText||'';
+    toast(x.status===200&&t.indexOf('Update OK')===0?'Firmware uploaded':(t||'Upload failed'));
+  };
+  x.onerror=()=>{ toast('Upload failed'); };
+  x.onabort=()=>{ toast('Upload aborted'); };
+  toast('Uploading '+f.name+' ('+Math.round(f.size/1024)+' KB)...');
   x.send(fd);
 }
 function initSelectKeyboardNav(){
