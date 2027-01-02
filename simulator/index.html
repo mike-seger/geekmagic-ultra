@@ -32,6 +32,7 @@
     </nav>
     <nav class="tabs" role="tablist">
       <button class="tabbtn hidden" data-tab="general" onclick="showTab('general')">General</button>
+      <button class="tabbtn hidden" data-tab="preview" onclick="showTab('preview')">Preview</button>
       <button class="tabbtn hidden" data-tab="network" onclick="showTab('network')">Network</button>
       <button class="tabbtn hidden" data-tab="files" onclick="showTab('files')">Files</button>
       <button class="tabbtn hidden" data-tab="firmware" onclick="showTab('firmware')">Firmware</button>
@@ -65,6 +66,20 @@
           <button class="alt" onclick="useSampleWeather()">Use sample</button></div>
         <div id="weatherMsg" class="note"></div>
         <div class="note">The display dims like the device backlight at night. Brightness changes apply immediately. Manual UTC offset overrides the weather API timezone offset. The NOW cell shows today's high/low with the current temperature in its top-right corner.</div>
+      </section>
+    </div>
+
+    <div id="tab-preview" class="tabpanel">
+      <section>
+        <div class="preview-wrap"><canvas id="previewCanvas" width="240" height="240"></canvas></div>
+        <div class="row preview-actions">
+          <label>Refresh <input id="previewInterval" type="number" min="5000" max="3600000" step="1000" value="20000"> ms</label>
+          <label>Max <input id="previewMax" type="number" min="1" max="200" step="1" value="20"></label>
+          <button id="previewRecBtn" type="button" class="recbtn" onclick="previewToggleRecord()" title="Record unique images" aria-label="Record unique images" aria-pressed="false"><span class="recshape"></span></button>
+          <button type="button" onclick="previewDownloadZip()">Download Previews</button>
+          <button type="button" class="alt" onclick="previewClear()">Clear Previews</button>
+        </div>
+        <div id="previewStatus" class="note">Loading preview&hellip;</div>
       </section>
     </div>
 
@@ -204,6 +219,7 @@
 
 <script src="version.js"></script>
 <script src="assets.js"></script>
+<script src="preview.js"></script>
 <script src="sim.js"></script>
 </body>
 </html>

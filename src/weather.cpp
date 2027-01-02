@@ -5,6 +5,7 @@
 #include <WiFiClient.h>
 #include <math.h>
 
+#include "applog.h"
 #include "responsive_client.h"
 #include "web.h"
 
@@ -72,12 +73,15 @@ bool weather_fetch(float lat, float lon) {
   const char* hdr_keys[] = {"Date"};
   http.collectHeaders(hdr_keys, 1);
   if (!http.begin(client, url)) {
+    applog("WX begin failed heap=%u", ESP.getFreeHeap());
     weather_record(false, 0, started);
     return false;
   }
   int code = http.GET();
   if (code != HTTP_CODE_OK) {
     http.end();
+    applog("WX GET code=%d ms=%lu heap=%u url=%s", code, (unsigned long)(millis() - started),
+           ESP.getFreeHeap(), url);
     weather_record(false, code, started);
     return false;
   }
@@ -118,6 +122,8 @@ bool weather_fetch(float lat, float lon) {
   String payload = http.getString();  // getString() de-chunks the response
   http.end();
   if (!payload.length()) {
+    applog("WX empty body code=%d ms=%lu heap=%u", code, (unsigned long)(millis() - started),
+           ESP.getFreeHeap());
     weather_record(false, code, started);
     return false;
   }
@@ -125,6 +131,8 @@ bool weather_fetch(float lat, float lon) {
   JsonDocument doc;
   DeserializationError err = deserializeJson(doc, payload, DeserializationOption::Filter(filter));
   if (err) {
+    applog("WX parse failed err=%s code=%d ms=%lu heap=%u", err.c_str(), code,
+           (unsigned long)(millis() - started), ESP.getFreeHeap());
     weather_record(false, code, started);
     return false;
   }
@@ -213,10 +221,14 @@ bool weather_geocode(const char* query, String& outJson) {
   HTTPClient http;
   http.setTimeout(8000);
   http.setReuse(false);
-  if (!http.begin(client, url)) return false;
+  if (!http.begin(client, url)) {
+    applog("GEO begin failed heap=%u", ESP.getFreeHeap());
+    return false;
+  }
   int code = http.GET();
   if (code != HTTP_CODE_OK) {
     http.end();
+    applog("GEO GET code=%d url=%s heap=%u", code, url, ESP.getFreeHeap());
     return false;
   }
 
@@ -230,11 +242,17 @@ bool weather_geocode(const char* query, String& outJson) {
 
   String payload = http.getString();  // getString() de-chunks the response
   http.end();
-  if (!payload.length()) return false;
+  if (!payload.length()) {
+    applog("GEO empty body code=%d heap=%u", code, ESP.getFreeHeap());
+    return false;
+  }
 
   JsonDocument doc;
   DeserializationError err = deserializeJson(doc, payload, DeserializationOption::Filter(filter));
-  if (err) return false;
+  if (err) {
+    applog("GEO parse failed err=%s code=%d heap=%u", err.c_str(), code, ESP.getFreeHeap());
+    return false;
+  }
 
   JsonDocument out;
   JsonArray arr = out.to<JsonArray>();

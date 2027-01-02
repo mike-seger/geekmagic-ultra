@@ -1,5 +1,6 @@
 #pragma once
 #include <Arduino.h>
+class DrawTarget;
 
 struct FinanceColors {
   uint16_t bg;
@@ -36,5 +37,6 @@ bool finance_set_config(const String& symbols_csv, uint8_t cycle_s, uint8_t refr
                         int8_t stay_index, const FinanceColors* colors = nullptr,
                         int row_gap = -1);
 
+void finance_render_snapshot(DrawTarget& target);
 const char* finance_current_symbol();
 bool finance_current_quote(double* price, double* change_pct, double* change_abs);

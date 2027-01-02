@@ -1,0 +1,11 @@
+<section>
+<div class="preview-wrap"><canvas id="previewCanvas" width="240" height="240"></canvas></div>
+<div class="row preview-actions">
+  <label>Refresh <input id="previewInterval" type="number" min="5000" max="3600000" step="1000" value="20000"> ms</label>
+  <label>Max <input id="previewMax" type="number" min="1" max="200" step="1" value="20"></label>
+  <button id="previewRecBtn" type="button" class="recbtn" onclick="previewToggleRecord()" title="Record unique images" aria-label="Record unique images" aria-pressed="false"><span class="recshape"></span></button>
+  <button type="button" onclick="previewDownloadZip()">Download Previews</button>
+  <button type="button" class="alt" onclick="previewClear()">Clear Previews</button>
+</div>
+<div id="previewStatus" class="note">Loading preview&hellip;</div>
+</section>

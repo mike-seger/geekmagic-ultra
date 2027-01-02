@@ -1,9 +1,17 @@
 #pragma once
 #include <Arduino.h>
-class TFT_eSPI;
-TFT_eSPI& ui_tft();
 #include <time.h>
+#include "draw_target.h"
 #include "weather.h"
+
+TFT_eSPI& ui_tft();
+DrawTarget& ui_target();
+DrawTarget* ui_swap_target(DrawTarget* next);
+
+enum UiScreenMode : uint8_t { UI_SCREEN_MESSAGE = 0, UI_SCREEN_WEATHER = 1, UI_SCREEN_FINANCE = 2 };
+void ui_set_screen_mode(UiScreenMode mode);
+UiScreenMode ui_screen_mode();
+void ui_render_snapshot(DrawTarget& target);
 
 void ui_begin();
 bool ui_is_ready();

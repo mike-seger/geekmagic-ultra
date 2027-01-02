@@ -94,12 +94,12 @@ The build keeps the flash layout identical to the factory firmware so the stock 
   (°C/°F), `brt.json` (brightness), `timebrt.json` (night dimming), `w_i.json` (weather
   interval). Its own overrides are saved to `/alt.json`.
 - Web configuration page (dark theme, mobile friendly) with three modes: **Core**
-  (General, Network, Files, Firmware, Info), **Weather** (Style, Data) and
+  (General, Preview, Network, Files, Firmware, Info), **Weather** (Style, Data) and
   **Finance** (Source, Style). Hosted from LittleFS as gzip-compressed
   `.gz` artifacts in the multi-app tree:
   - `/apps/common/`: `index.html.gz`, `css/app.css.gz`,
-    `js/{overlay,vlw-viewer,help,app,general-app}.js.gz`,
-    `tabs/{device,general}.html.gz`
+    `js/{overlay,vlw-viewer,help,app,general-app,preview-app}.js.gz`,
+    `tabs/{device,general,preview}.html.gz`
   - `/apps/weather/`: `js/{icon-viewer,style-app,data-app}.js.gz`,
     `tabs/{style,data}.html.gz`, `icons/alt_icons.bin`
   The firmware serves logical URLs (`/`, `/apps/common/...`, `/apps/weather/...`) with
@@ -114,6 +114,7 @@ The build keeps the flash layout identical to the factory firmware so the stock 
   global `?` opens the full help overlay. All `<select>` controls support ArrowUp/ArrowDown
   to select and apply the previous/next entry.
   - General (first Core tab): single merged panel with brightness at the top (applied immediately), then app mode, display app and cycle interval (applied immediately; app switches use region/band redraws to avoid a blank-screen flash, `GET/POST /api/apps`), then time/display settings (night dimming window, manual UTC offset) and weather location (city search with Open-Meteo geocoding, direct lat/lon entry), applied together with one Apply button;
+  - Preview: live exact 240×240 display bitmap from `GET /api/preview` (packbits RLE RGB565 stream), refreshed every 20000 ms by default with a 5000 ms minimum and a screen-change dirty version (`304` when unchanged); combined circle/square record button stores every unique frame as PNG in browser IndexedDB up to the configurable max (default 20), Download Previews builds and downloads a zip of timestamp-named PNG frames plus a square-grid `overview.png` then clears them, and Clear Previews clears them manually. Recording stops via the stop button, at the max count, or on Download Previews (not on blur);
   - Network: Wi-Fi SSID scan + password, save & restart, AP setup mode;
   - Finance: comma-separated crypto/stock symbol list (stock tickers or common names
     like Apple/Nvidia/Microsoft), symbol cycle or stay-on-one-symbol selection, cycle and
@@ -130,8 +131,9 @@ The build keeps the flash layout identical to the factory firmware so the stock 
     current/forecast icon sizes, bottom margin (default 2 px), grid line colour and
     background. Date and Date Weekday sizes set the ratio of the auto-fitted date line;
     Weekday sizes the forecast/NOW cell labels;
-  - Files: browse the LittleFS, show per-file sizes and total used/free space, and
-    **View** any file in a movable, resizable, closable overlay (`/apps/common/js/overlay.js`).
+  - Files: browse the LittleFS, show per-file sizes and total used/free space, toggle
+    persistent app logging (`/var/app.log`, off by default; rotates at 50 KiB to
+    `/var/app-old.log`), and **View** any file in a movable, resizable, closable overlay (`/apps/common/js/overlay.js`).
     Text/JSON is formatted, images are previewed, `.vlw` fonts render as a glyph grid
     (`/apps/common/js/vlw-viewer.js` parses the VLW v11 header/glyph table/alpha bitmaps), and
     `alt_icons.bin` renders the AIC1 weather-icon gallery (`/apps/weather/js/icon-viewer.js`).
@@ -301,9 +303,9 @@ five offloaded custom `.vlw` fonts; the simulator bundles the same fonts.
   to `Alibaba20` on device/simulator. Digital7Mono lacks `°`, which also falls back, and
   its colon advance is scaled to `colon_width_scale` (0.3);
 - `apps/common/{index.html, css/app.css,
-  js/{overlay,vlw-viewer,help,app,general-app}.js,
-  tabs/{device,general}.html}.gz` — common gzip-compressed web shell/core artifacts
-  including the General settings tab and logic;
+  js/{overlay,vlw-viewer,help,app,general-app,preview-app}.js,
+  tabs/{device,general,preview}.html}.gz` — common gzip-compressed web shell/core artifacts
+  including the General settings and Preview tab logic;
 - `apps/weather/{js/{icon-viewer,style-app,data-app}.js, tabs/{style,data}.html}.gz` —
   clock/weather app-specific gzip-compressed web logic and Style/Data tab fragments;
 - `apps/finance/{js/finance-app.js, tabs/finance.html, tabs/style.html}.gz` — finance app-specific web
@@ -435,8 +437,8 @@ Boot/core files stay in the root so emergency rollback is unchanged:
     common/
       index.html.gz
       css/app.css.gz
-      tabs/{device,general}.html.gz
-      js/{overlay,vlw-viewer,help,app,general-app}.js.gz
+      tabs/{device,general,preview}.html.gz
+      js/{overlay,vlw-viewer,help,app,general-app,preview-app}.js.gz
       fonts/{AutomateRegular,AutomateLight,AutomataRegular,AutomataLight,Digital7Mono}.vlw
     weather/
       icons/alt_icons.bin
@@ -455,6 +457,12 @@ legacy `/css/*`, `/js/*`, `/tabs/*` URLs are mapped to `apps/common`/`apps/weath
 compatibility. The embedded recovery page, stock boot fonts, core `alt.json`/`alt_boot`
 and `/config.json` remain independent of `/apps` and `/config`.
 
+### Diagnostics & stability
+
+- **Application logging:** the Files tab checkbox (off by default, persisted as `log_enabled` in `/alt.json`) enables `/var/app.log`. Entries carry local timestamps and record upstream HTTP failures (Open-Meteo, Binance, Tencent quote/kline) with URL/status/duration/heap details, boot reset reason, preview capture heap, 60-second heap/max-block/fragmentation telemetry and `LOW HEAP` warnings below 9000 bytes. The log rotates to `/var/app-old.log` once it exceeds 50 KiB.
+- **Reboot-safe finance throttling:** `/config/finance/state.json` stores per-symbol last-attempt wall-clock times and the last successful quote/chart snapshot. After a reboot, cached quotes display immediately while upstream requests wait for valid NTP time and respect the configured refresh interval instead of re-fetching all symbols immediately.
+- **Preview memory:** the preview band buffer is allocated on demand in heap (`240 × 4` pixels, ~1.9 KiB) and freed after each capture; the previous 7.7 KiB static framebuffer is gone. Unchanged screens return `304` without rendering.
+
 ## Files
 
 ```
@@ -468,12 +476,14 @@ src/vlw.{h,cpp}          runtime stock .vlw loader + scaled alpha glyph renderer
 src/style.{h,cpp}        weather-app /config/weather/style.json style model + baked-in defaults/validation
 src/finance.{h,cpp}      finance app: config, Binance klines fetch, 24h sparkline UI
 src/responsive_client.h  shared web-responsive WiFiClient for HTTP fetches
-src/web.{h,cpp}          ESP8266WebServer routes, OTA, AP DNS, /api/style
+src/preview.{h,cpp}      band software display snapshot renderer + /api/preview stream (dirty version, 304)
+src/applog.{h,cpp}       /var/app.log writer, 50 KiB rotation, heap/low-memory telemetry
+src/web.{h,cpp}          ESP8266WebServer routes, OTA, AP DNS, /api/style, /api/preview
 src/webpage.h            generated compressed recovery fallback page (embedded; used if the FS web shell is missing)
 src/assets/icons.h       generated icon data (simulator / offload generator input)
 src/assets/themes.h      generated baked-in theme JSON header
 assets/themes/           baked-in theme style JSON files (selected by basename)
-assets/web/               web UI sources: index.html, css/app.css, js/{overlay,vlw-viewer,icon-viewer,help,app,general-app,style-app,data-app,finance-app}.js, tabs/{general,finance,finstyle,style,data,device}.html, fallback.html
+assets/web/               web UI sources: index.html, css/app.css, js/{overlay,vlw-viewer,icon-viewer,help,app,general-app,preview-app,style-app,data-app,finance-app}.js, tabs/{general,preview,finance,finstyle,style,data,device}.html, fallback.html
 assets/stock/            stock icons + fonts (Automate/Automata/Digital7 sources) used by scripts/gen_assets.py
 scripts/font_convert.py  WOFF2/OTF/TTF → VLW conversion helpers
 scripts/gen_assets.py    asset conversion helpers + simulator icon header generator

@@ -14,6 +14,8 @@ Outputs to dist/offload/:
   - apps/weather/js/icon-viewer.js.gz      : AIC1 alt_icons.bin viewer
   - apps/common/js/general-app.js.gz       : Core General UI logic
   - apps/common/tabs/general.html.gz       : Core General tab fragment
+  - apps/common/js/preview-app.js.gz       : Core Preview tab UI/recording logic
+  - apps/common/tabs/preview.html.gz       : Core Preview tab fragment
   - apps/weather/js/style-app.js.gz        : Weather Style tab UI logic
   - apps/weather/tabs/style.html.gz        : Weather Style tab fragment
   - apps/weather/js/data-app.js.gz         : Weather Data tab UI logic
@@ -51,6 +53,8 @@ WEB_FILES = [
     ("js/icon-viewer.js", "apps/weather/js/icon-viewer.js"),
     ("js/general-app.js", "apps/common/js/general-app.js"),
     ("tabs/general.html", "apps/common/tabs/general.html"),
+    ("js/preview-app.js", "apps/common/js/preview-app.js"),
+    ("tabs/preview.html", "apps/common/tabs/preview.html"),
     ("js/style-app.js", "apps/weather/js/style-app.js"),
     ("tabs/style.html", "apps/weather/tabs/style.html"),
     ("js/data-app.js", "apps/weather/js/data-app.js"),

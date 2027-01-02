@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "preview.h"
 
 #include <LittleFS.h>
 #include <TFT_eSPI.h>
@@ -9,8 +10,21 @@
 #include "vlw.h"
 
 static TFT_eSPI tft;
+static TftDrawTarget hw_target(tft);
+static DrawTarget* g_target = &hw_target;
 
 TFT_eSPI& ui_tft() { return tft; }
+DrawTarget& ui_target() { return *g_target; }
+DrawTarget* ui_swap_target(DrawTarget* next) {
+  DrawTarget* old = g_target;
+  g_target = next ? next : &hw_target;
+  return old;
+}
+
+static UiScreenMode g_screen_mode = UI_SCREEN_MESSAGE;
+static char g_msg_lines[3][48] = {};
+void ui_set_screen_mode(UiScreenMode mode) { g_screen_mode = mode; }
+UiScreenMode ui_screen_mode() { return g_screen_mode; }
 
 // Layout (240x240): one outer rounded box with a single 1px grid inside.
 // The top cell hugs the date/time; the four cells below are NOW + 3 forecast days.
@@ -209,7 +223,7 @@ static int16_t fallback_width(uint8_t px, uint8_t weight, const char* str) {
 
 static int16_t fallback_draw(int16_t x, int16_t y_top, const char* str, uint8_t px, uint8_t weight,
                              uint16_t color) {
-  int16_t w = vlw_draw_text(tft, STOCK_ALIBABA20, px, weight, x, y_top, str, color, g_style.bg);
+  int16_t w = vlw_draw_text(ui_target(), STOCK_ALIBABA20, px, weight, x, y_top, str, color, g_style.bg);
   return w < 0 ? x : x + w;
 }
 
@@ -229,7 +243,7 @@ static int16_t styled_width_px(uint8_t el, uint8_t px, const char* str) {
 
 static int16_t styled_draw(uint8_t el, int16_t x, int16_t y_top, const char* str, uint16_t color) {
   const ElementStyle& s = g_style.el[el];
-  int16_t w = vlw_draw_text(tft, s.font, s.size, s.weight, x, y_top, str, color, g_style.bg);
+  int16_t w = vlw_draw_text(ui_target(), s.font, s.size, s.weight, x, y_top, str, color, g_style.bg);
   if (w < 0) return fallback_draw(x, y_top, str, s.size, s.weight, color);
   return x + w;
 }
@@ -237,7 +251,7 @@ static int16_t styled_draw(uint8_t el, int16_t x, int16_t y_top, const char* str
 static int16_t styled_draw_px(uint8_t el, uint8_t px, int16_t x, int16_t y_top, const char* str,
                               uint16_t color) {
   const ElementStyle& s = g_style.el[el];
-  int16_t w = vlw_draw_text(tft, s.font, px, s.weight, x, y_top, str, color, g_style.bg);
+  int16_t w = vlw_draw_text(ui_target(), s.font, px, s.weight, x, y_top, str, color, g_style.bg);
   if (w < 0) return fallback_draw(x, y_top, str, px, s.weight, color);
   return x + w;
 }
@@ -252,7 +266,7 @@ static int16_t styled_width_px_date(uint8_t el, uint8_t px, const char* str) {
 static int16_t styled_draw_px_date(uint8_t el, uint8_t px, int16_t x, int16_t y_top,
                                    const char* str, uint16_t color) {
   const ElementStyle& s = g_style.el[el];
-  int16_t w = vlw_draw_text_date(tft, s.font, px, s.weight, x, y_top, str, color, g_style.bg);
+  int16_t w = vlw_draw_text_date(ui_target(), s.font, px, s.weight, x, y_top, str, color, g_style.bg);
   if (w < 0) return fallback_draw(x, y_top, str, px, s.weight, color);
   return x + w;
 }
@@ -356,6 +370,7 @@ static void draw_icon_rle(uint8_t idx, int16_t x, int16_t y, uint8_t size, uint1
   int16_t decoded = 0;
   const int32_t maxfx = (int32_t)(icon.w - 1) * 256;
   const int32_t maxfy = (int32_t)(icon.h - 1) * 256;
+  const int32_t clip0 = ui_target().clipY0(), clip1 = ui_target().clipY1();
   for (int16_t ty = 0; ty < size; ty++) {
     int32_t fy = ((int32_t)(2 * ty + 1) * icon.h * 128) / size - 128;
     if (fy < 0) fy = 0;
@@ -366,6 +381,8 @@ static void draw_icon_rle(uint8_t idx, int16_t x, int16_t y, uint8_t size, uint1
       decode_icon_row(reader, g_icon_rows[decoded & 1], icon.w, bg);
       decoded++;
     }
+    int32_t out_y = (int32_t)y + ty;
+    if (out_y < clip0 || out_y >= clip1) continue;
     const uint16_t* row0 = g_icon_rows[y0 & 1];
     const uint16_t* row1 = g_icon_rows[y1 & 1];
     uint16_t wy = (uint16_t)(fy & 255);
@@ -377,7 +394,7 @@ static void draw_icon_rle(uint8_t idx, int16_t x, int16_t y, uint8_t size, uint1
       uint16_t x1 = x0 + 1 < icon.w ? (uint16_t)(x0 + 1) : (uint16_t)(icon.w - 1);
       g_icon_row[tx] = mix565(row0[x0], row0[x1], row1[x0], row1[x1], (uint16_t)(fx & 255), wy);
     }
-    tft.pushImage(x, y + ty, size, 1, g_icon_row);
+    ui_target().pushImage(x, y + ty, size, 1, g_icon_row);
   }
 }
 
@@ -393,7 +410,7 @@ void ui_begin() {
   // pushImage() (used for text glyphs) defaults to the opposite byte order
   // from fillRect()/pushBlock() on ESP8266; match it to keep colours exact.
   tft.setSwapBytes(true);
-  tft.fillScreen(g_style.bg);
+  ui_target().fillScreen(g_style.bg);
   analogWriteRange(255);
   analogWriteFreq(500);
   g_ui_ready = true;
@@ -414,15 +431,25 @@ static void msg_text_draw(const char* str, int16_t x, int16_t y) {
   fallback_draw(x, y, str, 13, 0, 0xFFFF);
 }
 
+static bool target_hits(int32_t y, int32_t h) {
+  return !((int32_t)(y + h) <= ui_target().clipY0() || (int32_t)y >= ui_target().clipY1());
+}
+
 void ui_show_message(const char* l1, const char* l2, const char* l3) {
-  if (!g_ui_ready) return;
-  tft.fillScreen(g_style.bg);
+  g_screen_mode = UI_SCREEN_MESSAGE;
   const char* lines[3] = {l1, l2, l3};
+  for (int i = 0; i < 3; i++) {
+    if (lines[i]) snprintf(g_msg_lines[i], sizeof(g_msg_lines[i]), "%s", lines[i]);
+    else g_msg_lines[i][0] = 0;
+  }
+  preview_mark_dirty();
+  if (!g_ui_ready) return;
+  ui_target().fillScreen(g_style.bg);
   int y = 84;
   for (int i = 0; i < 3; i++) {
-    if (!lines[i]) continue;
-    int16_t w = msg_text_width(lines[i]);
-    msg_text_draw(lines[i], (240 - w) / 2, y);
+    if (!g_msg_lines[i][0]) continue;
+    int16_t w = msg_text_width(g_msg_lines[i]);
+    msg_text_draw(g_msg_lines[i], (240 - w) / 2, y);
     y += 24;
   }
 }
@@ -430,7 +457,12 @@ void ui_show_message(const char* l1, const char* l2, const char* l3) {
 bool ui_draw_date(const struct tm& lt) {
   if (!g_ui_ready) return false;
   int16_t old_h = date_line_height();
+  if (!target_hits(DATE_Y, old_h)) {
+    date_fit_update(lt);
+    return false;
+  }
   date_fit_update(lt);
+  preview_mark_dirty();
   int16_t new_h = date_line_height();
   char wdbuf[4];
   char datebuf[16];
@@ -453,7 +485,7 @@ bool ui_draw_date(const struct tm& lt) {
   int16_t day_end = styled_draw_px(EL_DATE_DAY, day_px, start_x, top_day, wdbuf, day.color);
   int16_t date_x = day_end + gap;
   int16_t date_end = styled_draw_px_date(EL_DATE, date_px, date_x, top_date, datebuf, date.color);
-  if (gap > 0) tft.fillRect(day_end, DATE_Y, gap, maxh, g_style.bg);
+  if (gap > 0) ui_target().fillRect(day_end, DATE_Y, gap, maxh, g_style.bg);
   int16_t new_w = date_end - start_x;
   int16_t new_end = start_x + new_w;
   int16_t old_end = g_date_x + g_date_w;
@@ -461,11 +493,11 @@ bool ui_draw_date(const struct tm& lt) {
   if (g_date_w > 0) {
     if (g_date_x < start_x) {
       int16_t end = old_end < start_x ? old_end : start_x;
-      tft.fillRect(g_date_x, DATE_Y, end - g_date_x, clear_h, g_style.bg);
+      ui_target().fillRect(g_date_x, DATE_Y, end - g_date_x, clear_h, g_style.bg);
     }
     if (old_end > new_end) {
       int16_t begin = g_date_x > new_end ? g_date_x : new_end;
-      tft.fillRect(begin, DATE_Y, old_end - begin, clear_h, g_style.bg);
+      ui_target().fillRect(begin, DATE_Y, old_end - begin, clear_h, g_style.bg);
     }
   }
   g_date_x = start_x;
@@ -515,7 +547,7 @@ static void clear_old_rect(const UiRect& oldr, const UiRect& keep1, const UiRect
   }
   for (int i = 0; i < n; i++) {
     if (parts[i].w > 0 && parts[i].h > 0)
-      tft.fillRect(parts[i].x, parts[i].y, parts[i].w, parts[i].h, g_style.bg);
+      ui_target().fillRect(parts[i].x, parts[i].y, parts[i].w, parts[i].h, g_style.bg);
   }
 }
 
@@ -529,6 +561,7 @@ static UiRect draw_seconds_now(int second) {
 
 void ui_draw_seconds(int second) {
   if (!g_ui_ready) return;
+  preview_mark_dirty();
   UiRect new_sec = draw_seconds_now(second);
   clear_old_rect(g_sec_rect, new_sec, g_time_rect);
   g_sec_rect = new_sec;
@@ -536,6 +569,8 @@ void ui_draw_seconds(int second) {
 
 void ui_draw_time(int hour, int minute, int second) {
   if (!g_ui_ready) return;
+  if (!target_hits(time_y(), g_style.el[EL_CLOCK].size)) return;
+  preview_mark_dirty();
   char hbuf[4], mbuf[4];
   snprintf(hbuf, sizeof(hbuf), "%02d", hour);
   snprintf(mbuf, sizeof(mbuf), "%02d", minute);
@@ -605,6 +640,7 @@ static void draw_cell_icon(const WeatherData& w, int i, const UiLayout& L, int16
   int16_t icon_y = area_y0 + (area_h - ic_size) / 2;
   if (icon_y < y0 + 1) icon_y = y0 + 1;
   if (icon_y + ic_size - 1 > y1) icon_y = y1 - ic_size + 1;
+  if (!target_hits(icon_y, ic_size)) return;
   draw_icon_rle(idx, icon_x, icon_y, (uint8_t)ic_size, g_style.bg);
 }
 
@@ -623,7 +659,9 @@ static void draw_high_low(const WeatherData& w, int i, const UiLayout& L) {
 }
 
 void ui_draw_full(const struct tm& lt, const WeatherData& w) {
+  g_screen_mode = UI_SCREEN_WEATHER;
   if (!g_ui_ready) return;
+  preview_mark_dirty();
   date_fit_update(lt);
   UiLayout L = get_layout();
   const uint16_t bg = g_style.bg;
@@ -636,22 +674,22 @@ void ui_draw_full(const struct tm& lt, const WeatherData& w) {
   // Clear and paint one band at a time so an app switch never presents a
   // completely blank frame between the old and new screens.
   const int16_t ty = time_y();
-  tft.fillRect(0, 0, 240, ty, bg);
+  ui_target().fillRect(0, 0, 240, ty, bg);
   (void)ui_draw_date(lt);
 
   const int16_t time_h = L.top_div_y > ty ? (int16_t)(L.top_div_y - ty) : 0;
-  if (time_h > 0) tft.fillRect(0, ty, 240, time_h, bg);
+  if (time_h > 0) ui_target().fillRect(0, ty, 240, time_h, bg);
   ui_draw_time(lt.tm_hour, lt.tm_min, lt.tm_sec);
 
   const int16_t div_h = L.grid_y > L.top_div_y ? (int16_t)(L.grid_y - L.top_div_y) : 1;
-  tft.fillRect(0, L.top_div_y, 240, div_h, bg);
-  tft.drawFastHLine(0, L.top_div_y, 240, g_style.border);
+  ui_target().fillRect(0, L.top_div_y, 240, div_h, bg);
+  ui_target().drawFastHLine(0, L.top_div_y, 240, g_style.border);
 
   const int16_t text_col_w = calc_text_col_w(w);
   const ElementStyle& day = g_style.el[EL_DAY];
 
   const int16_t row0_h = L.grid_mid_y >= L.grid_y ? (int16_t)(L.grid_mid_y - L.grid_y + 1) : 0;
-  if (row0_h > 0) tft.fillRect(0, L.grid_y, 240, row0_h, bg);
+  if (row0_h > 0) ui_target().fillRect(0, L.grid_y, 240, row0_h, bg);
   for (int i = 0; i < 2; i++) draw_cell_icon(w, i, L, text_col_w);
   for (int i = 0; i < 2; i++) {
     int x0 = L.cell_left[i & 1];
@@ -666,11 +704,11 @@ void ui_draw_full(const struct tm& lt, const WeatherData& w) {
   int16_t ctx = L.cell_right[0] - 3 - cw;
   if (ctx < L.cell_left[0] + 4) ctx = L.cell_left[0] + 4;
   styled_draw(EL_CUR_TEMP, ctx, L.cell_top[0] + 6, tbuf, curtemp.color);
-  tft.drawFastHLine(0, L.grid_mid_y, 240, g_style.border);
+  ui_target().drawFastHLine(0, L.grid_mid_y, 240, g_style.border);
 
   const int16_t row1_top = (int16_t)(L.grid_mid_y + 1);
   const int16_t row1_h = row1_top < 240 ? (int16_t)(240 - row1_top) : 0;
-  if (row1_h > 0) tft.fillRect(0, row1_top, 240, row1_h, bg);
+  if (row1_h > 0) ui_target().fillRect(0, row1_top, 240, row1_h, bg);
   for (int i = 2; i < 4; i++) draw_cell_icon(w, i, L, text_col_w);
   for (int i = 2; i < 4; i++) {
     int x0 = L.cell_left[i & 1];
@@ -678,5 +716,37 @@ void ui_draw_full(const struct tm& lt, const WeatherData& w) {
     styled_draw(EL_DAY, x0 + 4, y0 + 4, WD[w.days[i].wday], day.color);
     draw_high_low(w, i, L);
   }
-  tft.drawFastVLine(L.grid_mid_x, L.grid_y, L.grid_bottom - L.grid_y + 1, g_style.border);
+  ui_target().drawFastVLine(L.grid_mid_x, L.grid_y, L.grid_bottom - L.grid_y + 1, g_style.border);
+}
+
+extern volatile int16_t g_tz_offset_sec;
+
+void ui_render_snapshot(DrawTarget& target) {
+  DrawTarget* old = ui_swap_target(&target);
+  const int16_t old_date_x = g_date_x, old_date_w = g_date_w;
+  const UiRect old_time_rect = g_time_rect, old_sec_rect = g_sec_rect;
+  const DateFit old_fit = g_date_fit;
+  if (g_screen_mode == UI_SCREEN_MESSAGE) {
+    ui_target().fillScreen(g_style.bg);
+    int y = 84;
+    for (int i = 0; i < 3; i++) {
+      if (!g_msg_lines[i][0]) continue;
+      int16_t w = msg_text_width(g_msg_lines[i]);
+      msg_text_draw(g_msg_lines[i], (240 - w) / 2, y);
+      y += 24;
+    }
+  } else {
+    time_t now = time(nullptr);
+    int32_t off = (g_cfg.tz_mode == 1) ? (int32_t)g_cfg.tz_minutes * 60 : (int32_t)g_tz_offset_sec;
+    time_t lt = now + off;
+    struct tm tm_local;
+    gmtime_r(&lt, &tm_local);
+    ui_draw_full(tm_local, g_weather);
+  }
+  g_date_x = old_date_x;
+  g_date_w = old_date_w;
+  g_time_rect = old_time_rect;
+  g_sec_rect = old_sec_rect;
+  g_date_fit = old_fit;
+  ui_swap_target(old);
 }

@@ -14,6 +14,7 @@
 
 <nav class="tabs" role="tablist">
 <button class="tabbtn hidden" data-tab="general" onclick="showTab('general')">General</button>
+<button class="tabbtn hidden" data-tab="preview" onclick="showTab('preview')">Preview</button>
 <button class="tabbtn hidden" data-tab="network" onclick="showTab('network')">Network</button>
 <button class="tabbtn hidden" data-tab="files" onclick="showTab('files')">Files</button>
 <button class="tabbtn hidden" data-tab="firmware" onclick="showTab('firmware')">Firmware</button>
@@ -25,6 +26,8 @@
 </nav>
 
 <div id="tab-general" class="tabpanel"></div>
+
+<div id="tab-preview" class="tabpanel"></div>
 
 <div id="tab-network" class="tabpanel">
 <section>
@@ -47,6 +50,7 @@
 <div id="tab-files" class="tabpanel">
 <section>
 <div id="fsInfo" class="note">Loading&hellip;</div>
+<div class="toolbar"><label><input id="fsLog" type="checkbox" onchange="fsToggleLog()"> Enable app logging (<code>var/app.log</code>)</label></div>
 <div id="fsCrumbs" class="row"></div>
 <div class="toolbar">
 <button class="alt" onclick="fsLoad(fsPath)">Refresh</button>
@@ -90,6 +94,7 @@
 <script src="/apps/common/js/help.js"></script>
 <script src="/apps/weather/js/icon-viewer.js"></script>
 <script src="/apps/common/js/general-app.js"></script>
+<script src="/apps/common/js/preview-app.js"></script>
 <script src="/apps/weather/js/style-app.js"></script>
 <script src="/apps/weather/js/data-app.js"></script>
 <script src="/apps/finance/js/finance-app.js"></script>

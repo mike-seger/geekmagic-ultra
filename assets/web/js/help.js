@@ -5,7 +5,7 @@
   const SECTIONS = [
     {
       title: 'Core modes and apps',
-      html: '<p>The configuration page has three modes: <b>Core</b>, <b>Weather</b> and <b>Finance</b>. Each mode shows only its own tabs. Core contains General, Network, Files, Firmware and Info; Weather contains Style and Data; Finance contains Source and Style.</p>' +
+      html: '<p>The configuration page has three modes: <b>Core</b>, <b>Weather</b> and <b>Finance</b>. Each mode shows only its own tabs. Core contains General, Preview, Network, Files, Firmware and Info; Weather contains Style and Data; Finance contains Source and Style.</p>' +
         '<p>The Core <b>General</b> tab chooses whether the display stays on one app or cycles between Weather and Finance at the configured interval. The Finance tab configures symbols, symbol cycling/refresh intervals and whether to stay on a specific symbol.</p>',
     },
     {
@@ -31,7 +31,7 @@
     {
       title: 'Info',
       html: '<p>The <b>Info</b> tab uses sub-tabs for <b>Device</b>, <b>NTP time sync</b> and <b>Weather service</b>. Device shows IP address, Wi-Fi RSSI, free heap, current time, firmware version and uptime; NTP shows the adaptive sync interval, drift, skew correction and sync count; Weather service shows last query, duration, HTTP result, endpoint, parameters, timeouts and data age.</p>' +
-        '<p>The General, Style, Data and Info tabs are loaded on demand from LittleFS (<code>/apps/common/tabs/</code> and <code>/apps/weather/tabs/</code>), keeping the initial page small.</p>',
+        '<p>The General, Preview, Style, Data and Info tabs are loaded on demand from LittleFS (<code>/apps/common/tabs/</code> and <code>/apps/weather/tabs/</code>), keeping the initial page small.</p>',
     },
     {
       title: 'Style',
@@ -46,6 +46,7 @@
         '<li>Uploading a <code>.tar</code> extracts it into the current folder; folder <b>Download</b> creates <code>&lt;folder&gt;.tar</code>.</li>' +
         '<li><b>Download FS archive</b> streams the whole LittleFS as a tar. <b>Replace entire FS</b> replaces all LittleFS contents from an uploaded <code>.tar</code> or <code>.tgz</code> (the browser decompresses <code>.tgz</code> first; the device validates the stream). Keep a backup archive before replacing.</li>' +
         '<li>Files marked with a lock are protected runtime/settings/font files and cannot be overwritten, moved or deleted.</li>' +
+        '<li><b>Enable app logging</b> toggles persistent diagnostics in <code>/var/app.log</code> (off by default). The log records upstream HTTP failures and low-heap/heap telemetry with timestamps; when it exceeds 50 KiB it rotates to <code>/var/app-old.log</code>.</li>' +
         '</ul>',
     },
     {
@@ -66,6 +67,12 @@
         '<p>App changes are applied immediately when a selector is changed. All dropdown selectors can be navigated with the keyboard: focus one and press ArrowUp / ArrowDown to choose and apply the previous/next entry. App switching uses partial redraws to avoid screen flashes.</p>' +
         '<p>Brightness changes apply immediately while dragging. Night dimming switches between the main brightness and the configured night brightness using local time; a manual UTC offset overrides the API timezone offset.</p>' +
         '<p>Time is synchronised from NTP, falling back to the weather server HTTP <code>Date</code> header when NTP is blocked. The NTP interval adapts from 5 minutes up to 1280 minutes based on measured drift, with a small software skew correction between syncs.</p>',
+    },
+    preview: {
+      title: 'Preview help',
+      html: '<p>The Preview tab shows the current 240×240 device display bitmap served by <code>/api/preview</code>. The refresh interval defaults to 20000 ms with a 5000 ms minimum; the setting is stored in the browser. A screen-change version is sent with each request, so unchanged polls return HTTP 304 without rendering or transferring a bitmap.</p>' +
+        '<p>The filled-circle button records every unique image into browser storage (IndexedDB), up to the configurable <b>Max</b> count (default 20). While recording it becomes a filled square. Recording stops when the square is pressed, when the maximum is reached, or when <b>Download Previews</b> is pressed — switching tabs or blurring the page does not stop it.</p>' +
+        '<p><b>Download Previews</b> packages all collected PNG frames as a zip file (named by capture timestamp) plus a single <code>overview.png</code> grid laid out as square as possible, and clears them afterwards. <b>Clear Previews</b> clears the collected frames manually.</p>',
     },
     finance: {
       title: 'Finance help',

@@ -6,6 +6,7 @@
 #include <time.h>
 
 #include "assets/build_version.h"
+#include "applog.h"
 #include "config.h"
 #include "finance.h"
 #include "style.h"
@@ -249,6 +250,7 @@ void setup() {
   style_load();
   finance_begin();
   g_tz_offset_sec = (g_cfg.tz_mode == 1) ? (int16_t)(g_cfg.tz_minutes * 60) : 0;
+  applog_init();
 
   if (safe_mode) {
     // Never touch the display here: a broken display path must not prevent
@@ -359,6 +361,8 @@ void loop() {
     }
     update_brightness();
   }
+
+  applog_loop();
 
   // A stable run clears the power-cycle recovery counter.
   if (!g_boot_counter_cleared && g_sta_ok && millis() - g_boot_ms > 60000) {

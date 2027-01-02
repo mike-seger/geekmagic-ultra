@@ -4,11 +4,14 @@
 #include <ESP8266HTTPClient.h>
 #include <LittleFS.h>
 #include <TFT_eSPI.h>
+#include "draw_target.h"
 #include <math.h>
 #include <string.h>
 #include <time.h>
 
 #include "config.h"
+#include "applog.h"
+#include "preview.h"
 #include "responsive_client.h"
 #include "ui.h"
 #include "vlw.h"
@@ -37,6 +40,7 @@ struct FinanceConfig {
 struct FinanceQuote {
   bool valid;
   uint32_t last_ms;
+  uint32_t last_epoch;
   double price;
   double change_pct;
   double change_abs;
@@ -58,16 +62,16 @@ bool s_drawn = false;
 bool s_layout_drawn = false;
 char s_drawn_clock[8] = "";
 
-struct FinRect {
-  int16_t x, y, w, h;
-};
-
 const char* CONFIG_DIR = "/config/finance";
 const char* CONFIG_PATH = "/config/finance/config.json";
 const char* CONFIG_TMP = "/config/finance/config.tmp";
+const char* STATE_PATH = "/config/finance/state.json";
+const char* STATE_TMP = "/config/finance/state.tmp";
 
-FinRect s_r_symbol = {}, s_r_clock = {}, s_r_price = {}, s_r_pct = {}, s_r_abs = {},
-        s_r_loading = {};
+uint32_t s_last_attempt_epoch[MAX_SYMBOLS] = {};
+
+void load_fetch_state();
+void save_fetch_state();
 
 uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) {
   return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
@@ -207,10 +211,12 @@ bool load_config() {
     if (g_fs_ok) {
       // Persist the defaults so /config/finance is populated on first boot.
       finance_set_config("BTC, ETH, SOL", cfg.cycle_s, cfg.refresh_min, -1);
+      load_fetch_state();
       return true;
     }
   }
   s_cfg = cfg;
+  load_fetch_state();
   return true;
 }
 
@@ -251,6 +257,70 @@ bool save_config() {
   }
   LittleFS.remove(CONFIG_PATH);
   return LittleFS.rename(CONFIG_TMP, CONFIG_PATH);
+}
+
+void load_fetch_state() {
+  memset(s_last_attempt_epoch, 0, sizeof(s_last_attempt_epoch));
+  if (!g_fs_ok) return;
+  File f = LittleFS.open(STATE_PATH, "r");
+  if (!f) return;
+  JsonDocument doc;
+  DeserializationError err = deserializeJson(doc, f);
+  f.close();
+  if (err) return;
+  JsonObjectConst attempts = doc["attempts"].as<JsonObjectConst>();
+  JsonObjectConst quotes = doc["quotes"].as<JsonObjectConst>();
+  for (uint8_t i = 0; i < s_cfg.count; i++) {
+    const char* sym = s_cfg.symbols[i];
+    JsonVariantConst av = attempts[sym];
+    if (!av.isNull()) s_last_attempt_epoch[i] = av.as<uint32_t>();
+    JsonVariantConst qv = quotes[sym];
+    if (!qv.is<JsonObjectConst>()) continue;
+    JsonObjectConst qo = qv.as<JsonObjectConst>();
+    FinanceQuote q = {};
+    q.valid = true;
+    q.price = qo["price"] | 0.0;
+    q.change_pct = qo["chg"] | 0.0;
+    q.change_abs = qo["abs"] | 0.0;
+    q.last_epoch = qo["epoch"] | (uint32_t)0;
+    q.last_ms = millis();
+    JsonArrayConst pts = qo["pts"].as<JsonArrayConst>();
+    for (JsonVariantConst pv : pts) {
+      if (q.npoints >= MAX_POINTS) break;
+      q.points[q.npoints++] = pv.as<float>();
+    }
+    s_quotes[i] = q;
+  }
+}
+
+void save_fetch_state() {
+  if (!g_fs_ok || !ensure_dir_path(CONFIG_DIR)) return;
+  JsonDocument doc;
+  JsonObject attempts = doc["attempts"].to<JsonObject>();
+  JsonObject quotes = doc["quotes"].to<JsonObject>();
+  for (uint8_t i = 0; i < s_cfg.count; i++) {
+    const char* sym = s_cfg.symbols[i];
+    if (s_last_attempt_epoch[i]) attempts[sym] = s_last_attempt_epoch[i];
+    const FinanceQuote& q = s_quotes[i];
+    if (!q.valid) continue;
+    JsonObject qo = quotes[sym].to<JsonObject>();
+    qo["price"] = q.price;
+    qo["chg"] = q.change_pct;
+    qo["abs"] = q.change_abs;
+    qo["epoch"] = q.last_epoch;
+    JsonArray pts = qo["pts"].to<JsonArray>();
+    for (uint8_t k = 0; k < q.npoints; k++) pts.add(q.points[k]);
+  }
+  File f = LittleFS.open(STATE_TMP, "w");
+  if (!f) return;
+  size_t written = serializeJson(doc, f);
+  f.close();
+  if (written < 2) {
+    LittleFS.remove(STATE_TMP);
+    return;
+  }
+  LittleFS.remove(STATE_PATH);
+  LittleFS.rename(STATE_TMP, STATE_PATH);
 }
 
 bool is_crypto_symbol(const char* sym) {
@@ -378,18 +448,32 @@ bool fetch_crypto_quote(uint8_t idx) {
   HTTPClient http;
   http.setTimeout(8000);
   http.setReuse(false);
-  if (!http.begin(client, url)) return false;
+  const uint32_t started = millis();
+  if (!http.begin(client, url)) {
+    applog("FIN begin failed sym=%s heap=%u", s_cfg.symbols[idx], ESP.getFreeHeap());
+    return false;
+  }
   int code = http.GET();
   if (code != HTTP_CODE_OK) {
     http.end();
+    applog("FIN GET code=%d sym=%s ms=%lu heap=%u url=%s", code, s_cfg.symbols[idx],
+           (unsigned long)(millis() - started), ESP.getFreeHeap(), url);
     return false;
   }
   String payload = http.getString();
   http.end();
-  if (!payload.length()) return false;
+  if (!payload.length()) {
+    applog("FIN empty body sym=%s code=%d ms=%lu heap=%u", s_cfg.symbols[idx], code,
+           (unsigned long)(millis() - started), ESP.getFreeHeap());
+    return false;
+  }
 
   FinanceQuote q = {};
-  if (!parse_klines(payload.c_str(), payload.length(), q)) return false;
+  if (!parse_klines(payload.c_str(), payload.length(), q)) {
+    applog("FIN klines parse failed sym=%s bytes=%u ms=%lu heap=%u", s_cfg.symbols[idx],
+           (unsigned)payload.length(), (unsigned long)(millis() - started), ESP.getFreeHeap());
+    return false;
+  }
   q.valid = true;
   q.last_ms = millis();
   s_quotes[idx] = q;
@@ -490,17 +574,27 @@ bool fetch_stock_quote(uint8_t idx) {
   HTTPClient http;
   http.setTimeout(8000);
   http.setReuse(false);
-  if (!http.begin(client, url)) return false;
+  const uint32_t started = millis();
+  if (!http.begin(client, url)) {
+    applog("FIN begin failed sym=%s heap=%u", s_cfg.symbols[idx], ESP.getFreeHeap());
+    return false;
+  }
   int code = http.GET();
   if (code != HTTP_CODE_OK) {
     http.end();
+    applog("FIN STOCK GET code=%d sym=%s ms=%lu heap=%u url=%s", code, s_cfg.symbols[idx],
+           (unsigned long)(millis() - started), ESP.getFreeHeap(), url);
     return false;
   }
   String payload = http.getString();
   http.end();
   double price = 0, change = 0, pct = 0;
   char exch[24] = "";
-  if (!parse_tencent_quote(payload, price, change, pct, exch, sizeof(exch))) return false;
+  if (!parse_tencent_quote(payload, price, change, pct, exch, sizeof(exch))) {
+    applog("FIN STOCK parse failed sym=%s bytes=%u ms=%lu heap=%u", s_cfg.symbols[idx],
+           (unsigned)payload.length(), (unsigned long)(millis() - started), ESP.getFreeHeap());
+    return false;
+  }
 
   FinanceQuote q = {};
   q.price = price;
@@ -515,13 +609,23 @@ bool fetch_stock_quote(uint8_t idx) {
     HTTPClient khttp;
     khttp.setTimeout(8000);
     khttp.setReuse(false);
+    const uint32_t kstarted = millis();
     if (khttp.begin(kclient, kurl)) {
       int kcode = khttp.GET();
       if (kcode == HTTP_CODE_OK) {
         String kpayload = khttp.getString();
-        parse_tencent_klines(kpayload, q);
+        if (!parse_tencent_klines(kpayload, q)) {
+          applog("FIN KLINE parse failed sym=%s bytes=%u ms=%lu heap=%u",
+                 s_cfg.symbols[idx], (unsigned)kpayload.length(),
+                 (unsigned long)(millis() - kstarted), ESP.getFreeHeap());
+        }
+      } else {
+        applog("FIN KLINE GET code=%d sym=%s ms=%lu heap=%u url=%s", kcode, s_cfg.symbols[idx],
+               (unsigned long)(millis() - kstarted), ESP.getFreeHeap(), kurl);
       }
       khttp.end();
+    } else {
+      applog("FIN KLINE begin failed sym=%s heap=%u", s_cfg.symbols[idx], ESP.getFreeHeap());
     }
   }
   q.valid = true;
@@ -636,18 +740,45 @@ void finance_loop() {
   }
 
   FinanceQuote& q = s_quotes[s_current];
-  const uint32_t refresh_ms = (uint32_t)s_cfg.refresh_min * 60000UL;
-  const bool stale = !q.valid || (uint32_t)(now - q.last_ms) >= refresh_ms;
+  const uint32_t refresh_s = (uint32_t)s_cfg.refresh_min * 60u;
+  const uint32_t refresh_ms = refresh_s * 1000UL;
+  const uint32_t now_epoch = (uint32_t)time(nullptr);
+  const bool time_ok = now_epoch > 1600000000u;
+  bool stale;
+  if (q.valid && q.last_epoch && time_ok && now_epoch >= q.last_epoch) {
+    stale = (now_epoch - q.last_epoch) >= refresh_s;
+  } else {
+    stale = !q.valid || (uint32_t)(now - q.last_ms) >= refresh_ms;
+  }
   if (stale && (int32_t)(now - s_next_try_ms) >= 0) {
-    if (fetch_quote(s_current)) {
-      s_retry_ms = 15000;
-      s_next_try_ms = millis();
-    } else {
-      if (s_retry_ms < 300000) s_retry_ms *= 2;
-      if (s_retry_ms > 300000) s_retry_ms = 300000;
-      s_next_try_ms = millis() + s_retry_ms;
+    bool allowed = true;
+    if (time_ok) {
+      uint32_t last = s_last_attempt_epoch[s_current];
+      if (last && now_epoch >= last && now_epoch - last < refresh_s) {
+        uint32_t remain_ms = (refresh_s - (now_epoch - last)) * 1000u;
+        if (remain_ms > 60000u) remain_ms = 60000u;
+        s_next_try_ms = now + remain_ms;
+        allowed = false;
+      }
+    } else if (millis() < 30000u) {
+      // Wait for NTP so a reboot loop cannot bypass the persisted quote throttle.
+      s_next_try_ms = now + 5000u;
+      allowed = false;
     }
-    s_render_ver++;
+    if (allowed) {
+      if (time_ok) s_last_attempt_epoch[s_current] = now_epoch;
+      if (fetch_quote(s_current)) {
+        s_quotes[s_current].last_epoch = time_ok ? now_epoch : 0;
+        s_retry_ms = 15000;
+        s_next_try_ms = millis();
+      } else {
+        if (s_retry_ms < 300000) s_retry_ms *= 2;
+        if (s_retry_ms > 300000) s_retry_ms = 300000;
+        s_next_try_ms = millis() + s_retry_ms;
+      }
+      save_fetch_state();
+      s_render_ver++;
+    }
   }
 }
 
@@ -657,54 +788,11 @@ void finance_ui_invalidate() {
   s_render_ver++;
 }
 
-bool fin_overlap(const FinRect& a, const FinRect& b) {
-  return a.w > 0 && a.h > 0 && b.w > 0 && b.h > 0 && a.x < b.x + b.w && b.x < a.x + a.w &&
-         a.y < b.y + b.h && b.y < a.y + a.h;
-}
-
-void clear_fin_rect_old(TFT_eSPI& tft, FinRect& oldr, const FinRect& keep, uint16_t bg) {
-  if (oldr.w <= 0 || oldr.h <= 0) {
-    oldr = {};
-    return;
-  }
-  if (keep.w <= 0 || keep.h <= 0 || !fin_overlap(oldr, keep)) {
-    tft.fillRect(oldr.x, oldr.y, oldr.w, oldr.h, bg);
-    oldr = {};
-    return;
-  }
-  int16_t ox2 = (int16_t)(oldr.x + oldr.w), oy2 = (int16_t)(oldr.y + oldr.h);
-  int16_t kx2 = (int16_t)(keep.x + keep.w), ky2 = (int16_t)(keep.y + keep.h);
-  if (keep.y > oldr.y) tft.fillRect(oldr.x, oldr.y, oldr.w, (int16_t)(keep.y - oldr.y), bg);
-  if (ky2 < oy2) tft.fillRect(oldr.x, ky2, oldr.w, (int16_t)(oy2 - ky2), bg);
-  int16_t y0 = keep.y > oldr.y ? keep.y : oldr.y;
-  int16_t y1 = ky2 < oy2 ? ky2 : oy2;
-  if (y1 > y0) {
-    if (keep.x > oldr.x)
-      tft.fillRect(oldr.x, y0, (int16_t)(keep.x - oldr.x), (int16_t)(y1 - y0), bg);
-    if (kx2 < ox2) tft.fillRect(kx2, y0, (int16_t)(ox2 - kx2), (int16_t)(y1 - y0), bg);
-  }
-}
-
-void fin_draw_text_tracked(TFT_eSPI& tft, uint8_t font, uint8_t size, int16_t x, int16_t y,
-                           const char* str, uint16_t color, uint16_t bg, FinRect& oldr) {
+void fin_draw_right(DrawTarget& tft, uint8_t font, uint8_t size, int16_t right, int16_t y,
+                    const char* str, uint16_t color, uint16_t bg) {
   int16_t w = vlw_text_width(font, size, 0, str);
   if (w < 0) w = 0;
-  if (str && str[0]) vlw_draw_text(tft, font, size, 0, x, y, str, color, bg);
-  FinRect nr = {x, y, w, (int16_t)size};
-  clear_fin_rect_old(tft, oldr, nr, bg);
-  oldr = nr;
-}
-
-void fin_draw_text_right_tracked(TFT_eSPI& tft, uint8_t font, uint8_t size, int16_t right,
-                                 int16_t y, const char* str, uint16_t color, uint16_t bg,
-                                 FinRect& oldr) {
-  int16_t w = vlw_text_width(font, size, 0, str);
-  if (w < 0) w = 0;
-  int16_t x = (int16_t)(right - w);
-  if (str && str[0]) vlw_draw_text(tft, font, size, 0, x, y, str, color, bg);
-  FinRect nr = {x, y, w, (int16_t)size};
-  clear_fin_rect_old(tft, oldr, nr, bg);
-  oldr = nr;
+  if (str && str[0]) vlw_draw_text(tft, font, size, 0, (int16_t)(right - w), y, str, color, bg);
 }
 
 void finance_ui_update(bool force) {
@@ -716,8 +804,10 @@ void finance_ui_update(bool force) {
                             s_drawn_ver != s_render_ver;
   const bool clock_changed = layout || !s_drawn || strcmp(s_drawn_clock, clock) != 0;
   if (!layout && !data_changed && !clock_changed) return;
+  ui_set_screen_mode(UI_SCREEN_FINANCE);
+  preview_mark_dirty();
 
-  TFT_eSPI& tft = ui_tft();
+  DrawTarget& tft = ui_target();
   const FinanceQuote& q = s_quotes[s_current];
   const char* sym = s_cfg.symbols[s_current];
   const FinanceColors& c = s_cfg.colors;
@@ -726,26 +816,21 @@ void finance_ui_update(bool force) {
     // Cover the screen in fixed regions instead of clearing it all first, so
     // switching apps does not show a blank full-screen background flash.
     tft.fillRect(8, 8, 224, 130, c.bg);
-    tft.fillRoundRect(8, 8, 224, 130, 10, c.quotes_bg);
-    tft.drawRoundRect(8, 8, 224, 130, 10, c.border);
     tft.fillRect(8, 144, 224, 88, c.bg);
-    tft.fillRoundRect(8, 144, 224, 88, 10, c.chart_bg);
-    tft.drawRoundRect(8, 144, 224, 88, 10, c.border);
     tft.fillRect(0, 0, 240, 8, c.bg);
     tft.fillRect(0, 8, 8, 224, c.bg);
     tft.fillRect(232, 8, 8, 224, c.bg);
     tft.fillRect(8, 138, 224, 6, c.bg);
     tft.fillRect(0, 232, 240, 8, c.bg);
-    s_r_symbol = {};
-    s_r_clock = {};
-    s_r_price = {};
-    s_r_pct = {};
-    s_r_abs = {};
-    s_r_loading = {};
     s_layout_drawn = true;
   }
 
-  if (data_changed) {
+  if (data_changed || clock_changed) {
+    // Repainting the whole card wipes all previous glyphs, including
+    // descenders and punctuation that extend outside the nominal row boxes.
+    tft.fillRoundRect(8, 8, 224, 130, 10, c.quotes_bg);
+    tft.drawRoundRect(8, 8, 224, 130, 10, c.border);
+
     uint16_t badge_color = c.badge;
     uint16_t badge_text_color = c.badge_text;
     if (c.badge_auto) {
@@ -769,9 +854,10 @@ void finance_ui_update(bool force) {
     while (sym_size > 10 && vlw_text_width(STOCK_AUTOMATE_REGULAR, sym_size, 0, sym) > 118) {
       sym_size--;
     }
-    fin_draw_text_tracked(tft, STOCK_AUTOMATE_REGULAR, sym_size, 56,
-                          (int16_t)(header_top + (header_h - sym_size) / 2), sym, c.symbol,
-                          c.quotes_bg, s_r_symbol);
+    vlw_draw_text(tft, STOCK_AUTOMATE_REGULAR, sym_size, 0, 56,
+                  (int16_t)(header_top + (header_h - sym_size) / 2), sym, c.symbol,
+                  c.quotes_bg);
+    fin_draw_right(tft, STOCK_AUTOMATE_LIGHT, 16, 224, 24, clock, c.clock, c.quotes_bg);
 
     char pricebuf[32];
     if (q.valid) {
@@ -801,8 +887,8 @@ void finance_ui_update(bool force) {
     if ((int16_t)pct_size >= lower_sum) pct_size = (uint8_t)(lower_sum > 1 ? lower_sum - 1 : 1);
     uint8_t abs_size = (uint8_t)(lower_sum - (int16_t)pct_size);
     if (!abs_size) abs_size = 1;
-    fin_draw_text_tracked(tft, STOCK_AUTOMATE_REGULAR, price_size, 14, price_top, pricebuf,
-                          c.price, c.quotes_bg, s_r_price);
+    vlw_draw_text(tft, STOCK_AUTOMATE_REGULAR, price_size, 0, 14, price_top, pricebuf, c.price,
+                  c.quotes_bg);
 
     const int16_t pct_y = (int16_t)(price_top + price_size + row_gap);
     const int16_t abs_y = (int16_t)(pct_y + pct_size + row_gap);
@@ -812,14 +898,19 @@ void finance_ui_update(bool force) {
       format_fixed(q.change_pct, 1, true, pctbuf, sizeof(pctbuf));
       strncat(pctbuf, "%", sizeof(pctbuf) - strlen(pctbuf) - 1);
       format_fixed(q.change_abs, 2, true, absbuf, sizeof(absbuf));
-      fin_draw_text_right_tracked(tft, STOCK_AUTOMATE_REGULAR, pct_size, 224, pct_y, pctbuf,
-                                  chg, c.quotes_bg, s_r_pct);
-      fin_draw_text_right_tracked(tft, STOCK_AUTOMATE_LIGHT, abs_size, 224, abs_y, absbuf,
-                                  chg, c.quotes_bg, s_r_abs);
+      fin_draw_right(tft, STOCK_AUTOMATE_REGULAR, pct_size, 224, pct_y, pctbuf, chg,
+                     c.quotes_bg);
+      fin_draw_right(tft, STOCK_AUTOMATE_LIGHT, abs_size, 224, abs_y, absbuf, chg,
+                     c.quotes_bg);
+    }
+  }
 
+  if (data_changed) {
+    tft.fillRoundRect(8, 144, 224, 88, 10, c.chart_bg);
+    tft.drawRoundRect(8, 144, 224, 88, 10, c.border);
+    if (q.valid) {
+      const uint16_t chg = q.change_abs < 0 ? c.down : c.up;
       const int16_t cx0 = 11, cx1 = 228, cy0 = 149, cy1 = 226;
-      clear_fin_rect_old(tft, s_r_loading, {}, c.chart_bg);
-      tft.fillRect(cx0, cy0, cx1 - cx0 + 1, cy1 - cy0 + 1, c.chart_bg);
       for (uint8_t k = 1; k < 4; k++) {
         int16_t x = (int16_t)(cx0 + (cx1 - cx0) * k / 4);
         tft.drawFastVLine(x, cy0, cy1 - cy0 + 1, c.grid);
@@ -853,20 +944,12 @@ void finance_ui_update(bool force) {
         }
       }
     } else {
-      clear_fin_rect_old(tft, s_r_pct, {}, c.quotes_bg);
-      clear_fin_rect_old(tft, s_r_abs, {}, c.quotes_bg);
-      tft.fillRect(11, 149, 218, 78, c.chart_bg);
-      fin_draw_text_tracked(tft, STOCK_AUTOMATE_LIGHT, 12, 86, 170, "loading...", c.muted,
-                            c.chart_bg, s_r_loading);
+      vlw_draw_text(tft, STOCK_AUTOMATE_LIGHT, 12, 0, 86, 170, "loading...", c.muted,
+                    c.chart_bg);
     }
 
     vlw_draw_text_transparent(tft, STOCK_AUTOMATE_LIGHT, 16, 0, 16, 206,
                               is_crypto_symbol(sym) ? "24h" : "24d", c.range);
-  }
-
-  if (data_changed || clock_changed) {
-    fin_draw_text_right_tracked(tft, STOCK_AUTOMATE_LIGHT, 16, 224, 24, clock, c.clock,
-                                c.quotes_bg, s_r_clock);
   }
 
   s_drawn = true;
@@ -874,6 +957,26 @@ void finance_ui_update(bool force) {
   s_drawn_ver = s_render_ver;
   strncpy(s_drawn_clock, clock, sizeof(s_drawn_clock) - 1);
   s_drawn_clock[sizeof(s_drawn_clock) - 1] = 0;
+}
+
+void finance_render_snapshot(DrawTarget& target) {
+  if (!ui_is_ready() || !s_cfg.count) return;
+  const bool old_drawn = s_drawn;
+  const bool old_layout = s_layout_drawn;
+  const uint32_t old_drawn_ver = s_drawn_ver;
+  const uint8_t old_drawn_index = s_drawn_index;
+  char old_clock[8];
+  memcpy(old_clock, s_drawn_clock, sizeof(old_clock));
+
+  DrawTarget* old_target = ui_swap_target(&target);
+  finance_ui_update(true);
+  ui_swap_target(old_target);
+
+  s_drawn = old_drawn;
+  s_layout_drawn = old_layout;
+  s_drawn_ver = old_drawn_ver;
+  s_drawn_index = old_drawn_index;
+  memcpy(s_drawn_clock, old_clock, sizeof(s_drawn_clock));
 }
 
 uint8_t finance_symbol_count() { return s_cfg.count; }
@@ -937,6 +1040,7 @@ bool finance_set_config(const String& symbols_csv, uint8_t cycle_s, uint8_t refr
   }
   if (symbols_changed) {
     clear_quotes();
+    load_fetch_state();
     s_current = 0;
     s_cycle_started = false;
     s_next_try_ms = 0;

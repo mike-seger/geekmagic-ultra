@@ -69,28 +69,89 @@ struct FontHandle {
   File file;
 };
 
-static bool open_font(uint8_t fid, FontHandle& h) {
+static bool s_preview_fonts = false;
+struct PreviewFontSlot {
+  uint8_t id = 0;
+  File file;
+  uint32_t tick = 0;
+};
+static PreviewFontSlot s_pcache[4];
+static uint32_t s_pcache_tick = 0;
+
+void vlw_preview_begin() {
+  for (auto& s : s_pcache) {
+    if (s.id) s.file.close();
+    s.id = 0;
+    s.tick = 0;
+  }
+  s_preview_fonts = true;
+}
+
+void vlw_preview_end() {
+  s_preview_fonts = false;
+  for (auto& s : s_pcache) {
+    if (s.id) s.file.close();
+    s.id = 0;
+    s.tick = 0;
+  }
+}
+
+static bool open_font_file(uint8_t fid, File& file) {
   const StockFontInfo* info = font_info(fid);
   if (!info) return false;
   char path[64];
   snprintf(path, sizeof(path), "/apps/common/fonts/%s.vlw", info->name);
-  h.file = LittleFS.open(path, "r");
-  if (!h.file) {
+  file = LittleFS.open(path, "r");
+  if (!file) {
     snprintf(path, sizeof(path), "/apps/weather/fonts/%s.vlw", info->name);
-    h.file = LittleFS.open(path, "r");
+    file = LittleFS.open(path, "r");
   }
-  if (!h.file) {
+  if (!file) {
     snprintf(path, sizeof(path), "/fonts/%s.vlw", info->name);
-    h.file = LittleFS.open(path, "r");
+    file = LittleFS.open(path, "r");
   }
-  if (!h.file) {
+  if (!file) {
     snprintf(path, sizeof(path), "/%s.vlw", info->name);
-    h.file = LittleFS.open(path, "r");
+    file = LittleFS.open(path, "r");
   }
-  return (bool)h.file;
+  return (bool)file;
 }
 
-static void close_font(FontHandle& h) { h.file.close(); }
+static bool open_font(uint8_t fid, FontHandle& h) {
+  if (s_preview_fonts) {
+    for (auto& s : s_pcache) {
+      if (s.id == fid && s.file) {
+        s.tick = ++s_pcache_tick;
+        h.file = s.file;
+        return true;
+      }
+    }
+    int idx = -1;
+    for (int i = 0; i < 4; i++) {
+      if (!s_pcache[i].id) { idx = i; break; }
+    }
+    if (idx < 0) {
+      idx = 0;
+      for (int i = 1; i < 4; i++) {
+        if (s_pcache[i].tick < s_pcache[idx].tick) idx = i;
+      }
+      s_pcache[idx].file.close();
+      s_pcache[idx].id = 0;
+    }
+    File f;
+    if (!open_font_file(fid, f)) return false;
+    s_pcache[idx].file = f;
+    s_pcache[idx].id = fid;
+    s_pcache[idx].tick = ++s_pcache_tick;
+    h.file = f;
+    return true;
+  }
+  return open_font_file(fid, h.file);
+}
+
+static void close_font(FontHandle& h) {
+  if (!s_preview_fonts) h.file.close();
+}
 
 static bool all_glyphs_found(const uint16_t* chars, const GlyphInfo* glyphs, uint8_t n) {
   for (uint8_t j = 0; j < n; j++) {
@@ -108,31 +169,38 @@ static bool collect_glyphs(FontHandle& h, uint8_t fid, const uint16_t* chars, Gl
   uint32_t bmOff = 24 + gcount * 28;
   if (!f.seek(24)) return false;
 
-  for (uint32_t i = 0; i < gcount; i++) {
-    uint8_t rec[28];
-    int got = f.read(rec, 28);
-    if (got != 28) return false;
-    uint32_t u = be32(rec);
-    int32_t gh = (int32_t)be32(rec + 4);
-    int32_t gw = (int32_t)be32(rec + 8);
-    int32_t adv = (int32_t)be32(rec + 12);
-    int32_t dy = (int32_t)be32(rec + 16);
-    int32_t dx = (int32_t)be32(rec + 20);
-    for (uint8_t j = 0; j < n; j++) {
-      if (chars[j] == ' ' || glyphs[j].found) continue;
-      if ((uint32_t)chars[j] == u) {
-        glyphs[j].bmOff = bmOff;
-        glyphs[j].gw = (uint8_t)gw;
-        glyphs[j].gh = (uint8_t)gh;
-        glyphs[j].adv = (uint16_t)adv;
-        glyphs[j].dy = (int16_t)dy;
-        glyphs[j].dx = (int16_t)dx;
-        glyphs[j].fid = fid;
-        glyphs[j].found = true;
+  uint8_t block[28 * 8];
+  uint32_t i = 0;
+  while (i < gcount) {
+    uint32_t cnt = gcount - i;
+    if (cnt > 8) cnt = 8;
+    size_t want = cnt * 28;
+    if (f.read(block, want) != (int)want) return false;
+    for (uint32_t k = 0; k < cnt; k++) {
+      const uint8_t* rec = block + k * 28;
+      uint32_t u = be32(rec);
+      int32_t gh = (int32_t)be32(rec + 4);
+      int32_t gw = (int32_t)be32(rec + 8);
+      int32_t adv = (int32_t)be32(rec + 12);
+      int32_t dy = (int32_t)be32(rec + 16);
+      int32_t dx = (int32_t)be32(rec + 20);
+      for (uint8_t j = 0; j < n; j++) {
+        if (chars[j] == ' ' || glyphs[j].found) continue;
+        if ((uint32_t)chars[j] == u) {
+          glyphs[j].bmOff = bmOff;
+          glyphs[j].gw = (uint8_t)gw;
+          glyphs[j].gh = (uint8_t)gh;
+          glyphs[j].adv = (uint16_t)adv;
+          glyphs[j].dy = (int16_t)dy;
+          glyphs[j].dx = (int16_t)dx;
+          glyphs[j].fid = fid;
+          glyphs[j].found = true;
+        }
       }
+      bmOff += (uint32_t)((uint32_t)gw * (uint32_t)gh);
+      if (all_glyphs_found(chars, glyphs, n)) return true;
     }
-    bmOff += (uint32_t)((uint32_t)gw * (uint32_t)gh);
-    if (all_glyphs_found(chars, glyphs, n)) break;
+    i += cnt;
   }
   return true;
 }
@@ -183,10 +251,14 @@ static uint8_t sample_alpha(const uint8_t* src, uint32_t sw, uint32_t sh, int32_
   return (uint8_t)((top * (256 - wy) + bot * wy) >> 16);
 }
 
-static int16_t render_styled(TFT_eSPI* tft, uint8_t font, uint8_t size, uint8_t weight,
+static int16_t render_styled(DrawTarget* tft, uint8_t font, uint8_t size, uint8_t weight,
                              int16_t x, int16_t y_top, const char* str, uint16_t color,
                              uint16_t bg, bool draw, bool transparent = false) {
   if (!str || !str[0] || !vlw_font_valid(font) || size == 0) return 0;
+  if (tft && draw) {
+    int32_t cy0 = tft->clipY0(), cy1 = tft->clipY1();
+    if ((int32_t)y_top + (int32_t)size + 2 <= cy0 || (int32_t)y_top - 2 >= cy1) return 0;
+  }
   uint8_t n = 0;
   uint16_t chars[MAX_GLYPHS];
   const char* p = str;
@@ -282,6 +354,10 @@ static int16_t render_styled(TFT_eSPI* tft, uint8_t font, uint8_t size, uint8_t 
       int16_t cell_bottom = glyph_bottom > line_bottom ? glyph_bottom : line_bottom;
       uint32_t cell_h = (uint32_t)(cell_bottom - cell_top);
       for (uint32_t ty = 0; ty < cell_h; ty++) {
+        int16_t out_y = (int16_t)(cell_top + (int16_t)ty);
+        if (tft && draw && !transparent) {
+          if ((int32_t)out_y < tft->clipY0() || (int32_t)out_y >= tft->clipY1()) continue;
+        }
         for (uint32_t k = 0; k < cell_w; k++) s_row[k] = transparent ? row_key : bg;
         int32_t gy = (int32_t)cell_top + (int32_t)ty - (int32_t)top;
         if (gy >= 0 && gy < (int32_t)dh) {
@@ -329,16 +405,54 @@ static int16_t render_styled(TFT_eSPI* tft, uint8_t font, uint8_t size, uint8_t 
   return width;
 }
 
-int16_t vlw_text_width(uint8_t font, uint8_t size, uint8_t weight, const char* str) {
-  return render_styled(nullptr, font, size, weight, 0, 0, str, 0, 0, false);
+struct WidthCacheEntry {
+  uint8_t font, size, weight, is_date;
+  char text[20];
+  int16_t width;
+};
+static WidthCacheEntry s_wcache[20];
+static uint8_t s_wcache_next = 0;
+
+static bool width_cache_get(uint8_t font, uint8_t size, uint8_t weight, bool is_date,
+                            const char* str, int16_t* out) {
+  if (!str || strlen(str) >= sizeof(s_wcache[0].text)) return false;
+  for (uint8_t i = 0; i < 20; i++) {
+    const WidthCacheEntry& e = s_wcache[i];
+    if (e.width != 0 && e.font == font && e.size == size && e.weight == weight &&
+        e.is_date == is_date && !strcmp(e.text, str)) {
+      *out = e.width;
+      return true;
+    }
+  }
+  return false;
 }
 
-int16_t vlw_draw_text(TFT_eSPI& tft, uint8_t font, uint8_t size, uint8_t weight, int16_t x,
+static void width_cache_put(uint8_t font, uint8_t size, uint8_t weight, bool is_date,
+                            const char* str, int16_t width) {
+  if (!str || width <= 0 || strlen(str) >= sizeof(s_wcache[0].text)) return;
+  WidthCacheEntry& e = s_wcache[s_wcache_next++ % 20];
+  e.font = font;
+  e.size = size;
+  e.weight = weight;
+  e.is_date = is_date;
+  strcpy(e.text, str);
+  e.width = width;
+}
+
+int16_t vlw_text_width(uint8_t font, uint8_t size, uint8_t weight, const char* str) {
+  int16_t cached = 0;
+  if (width_cache_get(font, size, weight, false, str, &cached)) return cached;
+  int16_t w = render_styled(nullptr, font, size, weight, 0, 0, str, 0, 0, false);
+  width_cache_put(font, size, weight, false, str, w);
+  return w;
+}
+
+int16_t vlw_draw_text(DrawTarget& tft, uint8_t font, uint8_t size, uint8_t weight, int16_t x,
                       int16_t y_top, const char* str, uint16_t color, uint16_t bg) {
   return render_styled(&tft, font, size, weight, x, y_top, str, color, bg, true);
 }
 
-int16_t vlw_draw_text_transparent(TFT_eSPI& tft, uint8_t font, uint8_t size, uint8_t weight,
+int16_t vlw_draw_text_transparent(DrawTarget& tft, uint8_t font, uint8_t size, uint8_t weight,
                                   int16_t x, int16_t y_top, const char* str, uint16_t color) {
   return render_styled(&tft, font, size, weight, x, y_top, str, color, 0, true, true);
 }
@@ -386,9 +500,13 @@ static int16_t date_dash_shift(uint8_t font, uint8_t size, uint8_t weight, const
   return shift;
 }
 
-static int16_t render_date_styled(TFT_eSPI* tft, uint8_t font, uint8_t size, uint8_t weight,
+static int16_t render_date_styled(DrawTarget* tft, uint8_t font, uint8_t size, uint8_t weight,
                                   int16_t x, int16_t y_top, const char* str, uint16_t color,
                                   uint16_t bg, bool draw) {
+  if (tft && draw) {
+    int32_t cy0 = tft->clipY0(), cy1 = tft->clipY1();
+    if ((int32_t)y_top + (int32_t)size + 2 <= cy0 || (int32_t)y_top - 2 >= cy1) return 0;
+  }
   int16_t shift = date_dash_shift(font, size, weight, str);
   const char* dash = str ? strchr(str, '-') : nullptr;
   if (shift <= 0 || !dash) return render_styled(tft, font, size, weight, x, y_top, str, color, bg, draw);
@@ -413,10 +531,14 @@ static int16_t render_date_styled(TFT_eSPI* tft, uint8_t font, uint8_t size, uin
 }
 
 int16_t vlw_text_width_date(uint8_t font, uint8_t size, uint8_t weight, const char* str) {
-  return render_date_styled(nullptr, font, size, weight, 0, 0, str, 0, 0, false);
+  int16_t cached = 0;
+  if (width_cache_get(font, size, weight, true, str, &cached)) return cached;
+  int16_t w = render_date_styled(nullptr, font, size, weight, 0, 0, str, 0, 0, false);
+  width_cache_put(font, size, weight, true, str, w);
+  return w;
 }
 
-int16_t vlw_draw_text_date(TFT_eSPI& tft, uint8_t font, uint8_t size, uint8_t weight, int16_t x,
+int16_t vlw_draw_text_date(DrawTarget& tft, uint8_t font, uint8_t size, uint8_t weight, int16_t x,
                            int16_t y_top, const char* str, uint16_t color, uint16_t bg) {
   return render_date_styled(&tft, font, size, weight, x, y_top, str, color, bg, true);
 }

@@ -27,6 +27,8 @@ ASSET_REL=(
   apps/weather/tabs/data.html.gz
   apps/common/js/general-app.js.gz
   apps/common/tabs/general.html.gz
+  apps/common/js/preview-app.js.gz
+  apps/common/tabs/preview.html.gz
   apps/finance/js/finance-app.js.gz
   apps/finance/tabs/finance.html.gz
   apps/finance/tabs/style.html.gz
@@ -52,6 +54,8 @@ ASSET_DST=(
   /apps/weather/tabs/data.html.gz
   /apps/common/js/general-app.js.gz
   /apps/common/tabs/general.html.gz
+  /apps/common/js/preview-app.js.gz
+  /apps/common/tabs/preview.html.gz
   /apps/finance/js/finance-app.js.gz
   /apps/finance/tabs/finance.html.gz
   /apps/finance/tabs/style.html.gz

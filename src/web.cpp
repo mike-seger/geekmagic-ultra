@@ -9,9 +9,11 @@
 #include <WiFiUdp.h>
 #include <math.h>
 
+#include "applog.h"
 #include "assets/build_version.h"
 #include "config.h"
 #include "files.h"
+#include "preview.h"
 #include "finance.h"
 #include "style.h"
 #include "timesync.h"
@@ -89,13 +91,13 @@ static bool map_web_path(const String& path, char* out, size_t cap) {
     return snprintf(out, cap, "/apps/common%s", s) > 0 && strlen(s) + 12 < cap;
   }
   if (path == "/js/overlay.js" || path == "/js/vlw-viewer.js" || path == "/js/help.js" ||
-      path == "/js/app.js" || path == "/js/general-app.js") {
+      path == "/js/app.js" || path == "/js/general-app.js" || path == "/js/preview-app.js") {
     return snprintf(out, cap, "/apps/common%s", s) > 0 && strlen(s) + 12 < cap;
   }
   if (path == "/js/icon-viewer.js" || path == "/js/style-app.js" || path == "/js/data-app.js") {
     return snprintf(out, cap, "/apps/weather%s", s) > 0 && strlen(s) + 13 < cap;
   }
-  if (path == "/tabs/device.html" || path == "/tabs/general.html") {
+  if (path == "/tabs/device.html" || path == "/tabs/general.html" || path == "/tabs/preview.html") {
     return snprintf(out, cap, "/apps/common%s", s) > 0 && strlen(s) + 12 < cap;
   }
   if (path == "/tabs/style.html" || path == "/tabs/data.html") {
@@ -186,6 +188,7 @@ static void handle_status() {
   d["tzo"] = g_cfg.tz_minutes / 60.0f;
   d["ssid"] = g_cfg.ssid;
   d["refresh"] = g_cfg.refresh_min;
+  d["log_enabled"] = g_cfg.log_enabled ? 1 : 0;
   d["sync_min"] = timesync_interval_ms() / 60000UL;
   d["sync_drift_ms"] = timesync_last_drift_us() / 1000;
   d["sync_skew_ppm"] = timesync_skew_mppm() / 1000.0f;
@@ -675,6 +678,14 @@ static void handle_style_upload_done() {
   server.send(ok ? 200 : 400, "text/plain", ok ? "OK" : "Style upload failed: invalid JSON");
 }
 
+static void handle_log_post() {
+  const bool en = server.arg("enabled").toInt() != 0;
+  g_cfg.log_enabled = en ? 1 : 0;
+  config_save();
+  applog_set_enabled(en);
+  server.send(200, "text/plain", "OK");
+}
+
 static void handle_not_found() {
   if (server.method() == HTTP_GET) {
     String path = server.uri();
@@ -698,6 +709,7 @@ void web_begin() {
 
   server.on("/", HTTP_GET, handle_root);
   server.on("/api/status", HTTP_GET, handle_status);
+  server.on("/api/preview", HTTP_GET, []() { preview_stream(server); });
   server.on("/api/config", HTTP_POST, handle_config);
   server.on("/api/finance", HTTP_GET, handle_finance_get);
   server.on("/api/finance", HTTP_POST, handle_finance_post);
@@ -711,6 +723,7 @@ void web_begin() {
   server.on("/api/wifi", HTTP_POST, handle_wifi);
   server.on("/api/scan", HTTP_GET, handle_scan);
   server.on("/api/search", HTTP_GET, handle_search);
+  server.on("/api/log", HTTP_POST, handle_log_post);
   server.on("/api/reboot", HTTP_POST, handle_reboot);
   server.on("/api/apmode", HTTP_POST, handle_apmode);
   files_register(server);

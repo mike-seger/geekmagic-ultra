@@ -18,12 +18,13 @@ function toast(msg,ms=5000){
   clearTimeout(toastTimer);
   toastTimer=setTimeout(()=>el.classList.remove('show'),ms);
 }
-const OFFLOADED_TABS=['general','finance','finstyle','style','data','device'];
-const MODE_TABS={core:['general','network','files','firmware','device'],weather:['style','data'],finance:['finance','finstyle']};
+const OFFLOADED_TABS=['general','preview','finance','finstyle','style','data','device'];
+const MODE_TABS={core:['general','preview','network','files','firmware','device'],weather:['style','data'],finance:['finance','finstyle']};
 const modeLast={core:'general',weather:'style',finance:'finance'};
 let currentMode='core';
 const APP_TAB_PATHS={
   general:'/apps/common/tabs/general.html',
+  preview:'/apps/common/tabs/preview.html',
   finance:'/apps/finance/tabs/finance.html',
   finstyle:'/apps/finance/tabs/style.html',
   style:'/apps/weather/tabs/style.html',
@@ -95,6 +96,7 @@ function showTab(name, opts){
   }
   if(!(opts&&opts.noUrl)) updateUrl(currentMode,name,sub);
   placeMainHelpButton(name);
+  if(typeof previewSetActive==='function') previewSetActive(name==='preview');
   if(name==='files' && !fsLoaded) fsLoad('/');
   if(OFFLOADED_TABS.includes(name)) loadTab(name);
 }
@@ -124,7 +126,8 @@ async function loadTab(name){
     if(name==='general'){
       if(typeof initTimeControls==='function') initTimeControls();
       if(typeof populateGeneral==='function') populateGeneral(st);
-    } else if((name==='finance'||name==='finstyle')&&typeof populateFinance==='function') populateFinance(st);
+    } else if(name==='preview'&&typeof previewInit==='function') previewInit();
+    else if((name==='finance'||name==='finstyle')&&typeof populateFinance==='function') populateFinance(st);
     else if(name==='style'&&typeof loadStyle==='function') await loadStyle();
     else if(name==='data'&&typeof populateData==='function') populateData(st);
     else if(name==='device'){ populateDevice(); showInfoSub(currentInfoSub||'device',{noUrl:true}); }
@@ -452,7 +455,20 @@ async function refresh(){
     if(typeof populateFinance==='function') populateFinance(st);
     populateDevice();
     if(!$('ssid').value) $('ssid').value=st.ssid||'';
+    if($('fsLog')) $('fsLog').checked=!!st.log_enabled;
   }catch(e){ $('st').textContent='device not reachable'; }
+}
+async function fsToggleLog(){
+  const cb=$('fsLog'); if(!cb) return;
+  const en=cb.checked?1:0;
+  try{
+    await post('/api/log',{enabled:en});
+    if(st) st.log_enabled=en;
+    toast(en?'Logging enabled':'Logging disabled');
+  }catch(e){
+    cb.checked=!cb.checked;
+    toast('Logging toggle failed: '+(e&&e.message?e.message:e));
+  }
 }
 async function post(url,data){
   const body=new URLSearchParams(data||{});

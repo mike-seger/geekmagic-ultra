@@ -1108,7 +1108,7 @@
   }
 
   const SIM_MODE_TABS = {
-    core: ['general', 'network', 'files', 'firmware', 'device'],
+    core: ['general', 'preview', 'network', 'files', 'firmware', 'device'],
     weather: ['style', 'data'],
     finance: ['finance', 'finstyle'],
   };
@@ -1172,6 +1172,7 @@
       showInfoSub(sub, { noUrl: true });
     }
     if (!(opts && opts.noUrl)) updateSimUrl(simMode, name, sub);
+    if (typeof window.previewSetActive === 'function') window.previewSetActive(name === 'preview');
   }
 
   function showInfoSub(name, opts) {
@@ -1952,7 +1953,7 @@
     showTab, showMode, showInfoSub, scanWifi, saveWifi, enterApMode, searchCity, fetchWeather, useSampleWeather,
     onTimeInput, applySimSettings, resetStyle, applyTheme, copyStyleJson, downloadStyle, loadStyleFile, uploadStyleToDevice,
     showPicked, simulateUpload, rebootDevice, onAppsInput, onFinanceInput, onFinanceColorInput, resetFinColors,
-    fetchFinanceLive, addSimFinSymbol, removeSimFinSymbol, onSimFinStayChange,
+    fetchFinanceLive, addSimFinSymbol, removeSimFinSymbol, onSimFinStayChange, simToast: toast,
   });
 
   function init() {

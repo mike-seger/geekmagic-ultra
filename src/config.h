@@ -22,6 +22,7 @@ struct Settings {
   uint8_t active_app;   // 0 = weather clock, 1 = finance
   uint8_t app_mode;     // 0 = stay on active_app, 1 = cycle apps
   uint16_t app_cycle_s; // app cycle interval in seconds
+  uint8_t log_enabled;  // 0 = off, 1 = write /var/app.log
 };
 
 extern Settings g_cfg;

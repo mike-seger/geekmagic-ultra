@@ -183,6 +183,7 @@ static void load_alt_config() {
   if (doc["app"].is<int>()) g_cfg.active_app = (uint8_t)(doc["app"].as<int>() == 1 ? 1 : 0);
   if (doc["app_mode"].is<int>()) g_cfg.app_mode = (uint8_t)(doc["app_mode"].as<int>() ? 1 : 0);
   if (doc["app_cycle_s"].is<int>()) g_cfg.app_cycle_s = (uint16_t)constrain(doc["app_cycle_s"].as<int>(), 5, 3600);
+  if (doc["log_enabled"].is<int>()) g_cfg.log_enabled = doc["log_enabled"].as<int>() ? 1 : 0;
 }
 
 static constexpr uint32_t RTC_BOOT_MAGIC = 0x414C5431;  // "ALT1"
@@ -254,6 +255,7 @@ bool config_save() {
   doc["app"] = g_cfg.active_app;
   doc["app_mode"] = g_cfg.app_mode;
   doc["app_cycle_s"] = g_cfg.app_cycle_s;
+  doc["log_enabled"] = g_cfg.log_enabled ? 1 : 0;
 
   File f = LittleFS.open("/alt.tmp", "w");
   if (!f) return false;
